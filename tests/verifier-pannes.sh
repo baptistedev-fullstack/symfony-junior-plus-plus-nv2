@@ -95,9 +95,10 @@ app="$(dc ps -q app)"
 image="$(docker inspect --format '{{.Config.Image}}' "$app")" || echec "l'image du service app est introuvable."
 reseau="$(docker inspect --format '{{range $nom, $r := .NetworkSettings.Networks}}{{$nom}} {{end}}' "$app" | cut -d ' ' -f 1)"
 projet="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$app")"
-for port_occupe in "$port"; do
+# Le conteneur de l'étape 7a publie le port suivant.
+for port_occupe in "$port" "$((port + 1))"; do
   if (exec 3<> "/dev/tcp/127.0.0.1/$port_occupe") 2> /dev/null; then
-    echec "le port $port_occupe est déjà pris : relancez avec PORT_PROD=<autre port>."
+    echec "le port $port_occupe est déjà pris : relancez avec PORT_PROD=<autre port> (le script utilise aussi le port suivant)."
   fi
 done
 
@@ -119,6 +120,8 @@ dc exec -T redis redis-cli FLUSHALL > /dev/null || echec "Redis n'a pas pu être
 lancer() {
   nom="$1"; publie="$2"; redis="$3"; shift 3
   docker rm -f -v "$nom" > /dev/null 2>&1
+  # Le nom est noté avant « docker run » : si le port est pris, Docker a déjà créé le conteneur, et le nettoyage doit le connaître.
+  conteneurs+=("$nom")
   options=()
   [ -z "$publie" ] || options+=(--publish "127.0.0.1:$publie:80")
   docker run --detach --name "$nom" --network "$reseau" ${options[@]+"${options[@]}"} \
@@ -127,7 +130,6 @@ lancer() {
     --env METNO_BASE_URI=http://fake-sources:8003 --env WTTR_BASE_URI=http://fake-sources:8004 \
     --env 'FRANKENPHP_CONFIG=worker ./public/index.php 1' \
     "$@" "$image" > /dev/null || echec "le conteneur $nom n'a pas démarré."
-  conteneurs+=("$nom")
 }
 
 attendre() {
@@ -143,9 +145,9 @@ for cas in "valeur de développement:$secret_dev" "vide:"; do
   valeur="${cas#*:}"
   refus="$projet-refus"
   docker rm -f -v "$refus" > /dev/null 2>&1
+  conteneurs+=("$refus")
   docker run --detach --name "$refus" --network "$reseau" --env APP_ENV=prod --env "APP_SECRET=$valeur" "$image" > /dev/null \
     || echec "le conteneur du refus n'a pas été lancé."
-  conteneurs+=("$refus")
   for _ in $(seq 1 30); do
     [ "$(docker inspect --format '{{.State.Running}}' "$refus")" = false ] && break
     sleep 1
@@ -294,7 +296,8 @@ trois_pages() {
     visite "$chemin" "$site_essai"
     verifier "$2 : GET $chemin" 200 "$statut"
     echo "    durée : $duree s"
-    [ "$chemin" != "/ville/$paris" ] || derniere_duree="$duree"
+    # Redis coupé, il n'y a pas de cache : la page de ville montre trois relevés frais, pas seulement un statut 200.
+    [ "$chemin" != "/ville/$paris" ] || verifier "$2 : page de ville : trois relevés frais" 3 "$(nombre 'Relevé de')"
     moins_de "$duree" 5 || echec "$2 : GET $chemin a pris $duree s (plus de 5 s)" \
       "réglez un délai de connexion court dans le DSN de Redis (config/packages/cache.yaml et .env : ?timeout=…)"
   done

@@ -114,6 +114,12 @@ jobs:
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, docker]
+    # Un seul envoi à la fois : sans cela, deux push rapprochés peuvent finir dans le désordre et laisser l'étiquette
+    # dev sur le plus ancien. Un envoi en cours n'est pas interrompu ; le plus récent attend, et un envoi plus ancien
+    # encore en attente est abandonné.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

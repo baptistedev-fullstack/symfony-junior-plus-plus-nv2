@@ -4,18 +4,18 @@
  * Routeur de « php -S » : imite les quatre API (géocodage Open-Meteo, Open-Meteo, MET Norway, wttr.in), pour que
  * tests/verifier-pannes.sh essaie de vraies pannes sans jamais appeler internet.
  *
- * Les quatre sont distinguées par leur chemin (et servies sur quatre ports, voir compose.yaml). Les heures sont proches de maintenant, et les
- * en-têtes de cache sont ceux des vraies API : Expires et Last-Modified pour MET Norway, max-age=600 pour wttr.in,
- * aucun pour Open-Meteo.
+ * Les quatre sont distinguées par leur chemin (et servies sur quatre ports, voir compose.yaml). Les heures sont
+ * proches de maintenant, et les en-têtes de cache sont ceux des vraies API : Expires et Last-Modified pour
+ * MET Norway, max-age=600 pour wttr.in, aucun pour Open-Meteo.
  *
  *   POST /_mode/{source}/{mode}   source : geocoding | open-meteo | met-norway | wttr
  *                                 mode : ok | slow | 500 | slow500 | garbage
  *   POST /_reset                  tout en « ok », journal vidé
  *   GET  /_log                    les requêtes reçues, en JSON : source, chemin, requête, User-Agent
  *
- * ok : 200 normal. slow : 200 après 5 s (le processus de la source est occupé pendant ce temps). 500 : erreur immédiate, avec « Expires » dans une heure (et max-age pour
- * wttr.in), que le client HTTP ne doit pas garder. slow500 : cette erreur après 1,8 s. garbage : 200 avec une page
- * HTML, et les en-têtes de cache de la source.
+ * ok : 200 normal. slow : 200 après 5 s (le processus de la source est occupé pendant ce temps). 500 : erreur
+ * immédiate, avec « Expires » dans une heure (et max-age pour wttr.in), que le client HTTP ne doit pas garder.
+ * slow500 : cette erreur après 1,8 s. garbage : 200 avec une page HTML, et les en-têtes de cache de la source.
  */
 const SOURCES = ['geocoding', 'open-meteo', 'met-norway', 'wttr'];
 const MODES = ['ok', 'slow', '500', 'slow500', 'garbage'];

@@ -22,7 +22,8 @@ services:
       - caddy_config:/config
 
   redis:
-    image: redis:8-alpine
+    # Épinglée par digest (l'index multi-architecture), comme les autres images ; l'étiquette est redis:8-alpine.
+    image: redis@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

@@ -1,14 +1,13 @@
 .git
 .github
-.env.local
-.env.local.php
-.env.*.local
-config/secrets/**/*.decrypt.private.php
+.env.local*
+.env.*.local*
+**/*.decrypt.private*
 var
 vendor
-.DS_Store
 .phpunit.cache
 .php-cs-fixer.cache
-# Copies d'iCloud (« .env.local 2 », « prod.decrypt.private 2.php »…) : elles échapperaient aux règles ci-dessus.
-* 2*
-**/* 2*
+# Copies numérotées d'iCloud (« .env.local 3 », « prod.decrypt.private 3.php », « .DS_Store 2 »…) : un nom qui finit
+# autrement échapperait aux règles ci-dessus.
+**/* [0-9]*
+**/.DS_Store
