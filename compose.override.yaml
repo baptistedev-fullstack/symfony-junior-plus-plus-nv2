@@ -1,0 +1,5 @@
+services:
+  redis:
+    # Port publié sur 127.0.0.1 seulement, choisi librement par Docker : `docker compose port redis 6379` donne l'adresse.
+    ports:
+      - "127.0.0.1::6379"

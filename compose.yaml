@@ -1,0 +1,11 @@
+# Le « + » du dossier est refusé dans un nom de projet Compose.
+name: junior-plus-plus-nv2
+
+services:
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

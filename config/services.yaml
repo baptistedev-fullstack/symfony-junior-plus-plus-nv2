@@ -21,3 +21,23 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+when@test:
+    services:
+        # Accessibles depuis le conteneur de test, qui ne garde que les services publics.
+        test.city_directory:
+            alias: App\City\CityDirectory
+            public: true
+        test.geocoding.client:
+            alias: geocoding.client
+            public: true
+        # Garde-fou : tout appel réseau est refusé, sauf pendant l'enregistrement des réponses.
+        App\Tests\Support\NetworkGuardHttpClient:
+            decorates: http_client.transport
+            decoration_priority: 200
+            arguments: ['@.inner']
+        # Coupe une source dans un test rejoué : répond avant l'enregistreur.
+        App\Tests\Support\OutageHttpClient:
+            decorates: http_client.transport
+            decoration_priority: 50
+            arguments: ['@.inner']
