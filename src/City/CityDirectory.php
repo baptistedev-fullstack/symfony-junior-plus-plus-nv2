@@ -17,6 +17,7 @@ final readonly class CityDirectory
     private const int RESULT_COUNT = 5;
     private const int FOUND_TTL = 86400;
     private const int NOT_FOUND_TTL = 300;
+    private const string NOT_FOUND_REASON = 'Location ID not found.';
 
     public function __construct(
         #[Autowire(service: 'geocoding.client')]
@@ -33,8 +34,9 @@ final readonly class CityDirectory
      */
     public function search(string $name): array
     {
-        // « Lyon » et « LYON  » désignent la même recherche : même requête, même entrée de cache.
-        $normalized = mb_strtolower(trim($name));
+        // « Lyon », « LYON  » et « Saint  Denis » (espace insécable) désignent la même recherche que « lyon » et « saint denis » :
+        // même requête, même entrée de cache. Toute suite d'espaces (insécables compris) devient un seul espace.
+        $normalized = mb_strtolower(trim(preg_replace('/[\s\p{Z}]+/u', ' ', $name) ?? ''));
         if (mb_strlen($normalized) < self::MIN_LENGTH) {
             return [];
         }
@@ -79,9 +81,10 @@ final readonly class CityDirectory
             $response = $this->client->request('GET', $path, ['query' => $query]);
             $status = $response->getStatusCode();
             // Lit le corps même en cas d'erreur : la connexion est libérée, et l'enregistreur de test garde la réponse.
-            $response->getContent(false);
+            $body = $response->getContent(false);
 
-            if (null !== $notFoundStatus && $status === $notFoundStatus) {
+            // Un 400 ne veut dire « inconnue » que si la source le dit : sinon c'est une panne (paramètre refusé…).
+            if (null !== $notFoundStatus && $status === $notFoundStatus && self::NOT_FOUND_REASON === self::reasonOf($body)) {
                 return null;
             }
 
@@ -93,6 +96,13 @@ final readonly class CityDirectory
         } catch (ExceptionInterface $e) {
             throw new CityDirectoryUnavailable('Le géocodage ne répond pas : '.$e->getMessage(), previous: $e);
         }
+    }
+
+    private static function reasonOf(string $body): ?string
+    {
+        $data = json_decode($body, true);
+
+        return is_array($data) && is_string($data['reason'] ?? null) ? $data['reason'] : null;
     }
 
     private function toCity(mixed $row): City

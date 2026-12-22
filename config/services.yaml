@@ -28,6 +28,9 @@ when@test:
         test.city_directory:
             alias: App\City\CityDirectory
             public: true
+        test.http_transport:
+            alias: http_client.transport
+            public: true
         test.geocoding.client:
             alias: geocoding.client
             public: true

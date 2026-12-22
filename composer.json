@@ -87,7 +87,7 @@
         "symfony": {
             "allow-contrib": false,
             "require": "8.2.*",
-            "docker": "true"
+            "docker": true
         }
     }
 }

@@ -6,9 +6,11 @@ use App\City\City;
 use App\City\CityDirectory;
 use App\City\CityDirectoryUnavailable;
 use App\Tests\Support\OutageHttpClient;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\PhpUnit\Attribute\UseRecord;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class CityDirectoryTest extends KernelTestCase
 {
@@ -30,6 +32,8 @@ final class CityDirectoryTest extends KernelTestCase
         self::assertCount(1, $reunion);
         self::assertSame('Indian/Reunion', $reunion[0]->timezone);
         self::assertSame('Réunion', $reunion[0]->region);
+        // Open-Meteo ne donne pas de pays pour La Réunion : country_code vaut RE, mais `country` est absent.
+        self::assertNull($reunion[0]->country);
     }
 
     #[UseRecord]
@@ -59,6 +63,105 @@ final class CityDirectoryTest extends KernelTestCase
             ['GET https://geocoding-api.open-meteo.com/v1/search?name=lyon&count=5&language=fr'],
             OutageHttpClient::requests(),
         );
+    }
+
+    public function testSpacesAreNormalizedInTheNameAndTheCacheKey(): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse('{}'));
+
+        $this->directory()->search("Saint\u{a0}\u{a0} Denis");
+        $this->directory()->search("\u{a0}SAINT DENIS \u{2009}");
+
+        self::assertSame(
+            ['GET https://geocoding-api.open-meteo.com/v1/search?name=saint%20denis&count=5&language=fr'],
+            OutageHttpClient::requests(),
+        );
+    }
+
+    /**
+     * @param array<mixed> $response
+     */
+    #[DataProvider('unusableSearchResponses')]
+    public function testUnusableSearchResponseIsAnOutageAndIsNotCached(array $response): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(...$response));
+
+        $afterFirstAttempt = 0;
+        for ($i = 0; $i < 2; ++$i) {
+            try {
+                $this->directory()->search('Lyon');
+                self::fail('Une réponse inutilisable doit lever CityDirectoryUnavailable.');
+            } catch (CityDirectoryUnavailable) {
+            }
+            $afterFirstAttempt = 0 === $i ? count(OutageHttpClient::requests()) : $afterFirstAttempt;
+        }
+
+        // Rien n'est gardé : la seconde tentative appelle encore la source (une 500 est de plus retentée une fois).
+        self::assertGreaterThan($afterFirstAttempt, count(OutageHttpClient::requests()));
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>}>
+     */
+    public static function unusableSearchResponses(): iterable
+    {
+        yield 'erreur 500' => [['{"error":true}', ['http_code' => 500]]];
+        yield '200 illisible (page HTML)' => [['<html>Bad gateway</html>']];
+        yield 'results n\'est pas une liste' => [['{"results":"oups"}']];
+        yield 'ville sans fuseau horaire' => [['{"results":[{"id":1,"name":"Lyon","latitude":45.7,"longitude":4.8}]}']];
+    }
+
+    public function testAnotherBadRequestIsAnOutageNotAnUnknownId(): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(
+            '{"error":true,"reason":"Parameter id is invalid."}',
+            ['http_code' => 400],
+        ));
+
+        for ($i = 0; $i < 2; ++$i) {
+            try {
+                $this->directory()->get(42);
+                self::fail('Un 400 d\'une autre cause doit lever CityDirectoryUnavailable.');
+            } catch (CityDirectoryUnavailable) {
+            }
+        }
+
+        // Jamais mis en cache : les deux appels sont partis.
+        self::assertSame(
+            array_fill(0, 2, 'GET https://geocoding-api.open-meteo.com/v1/get?id=42&language=fr'),
+            OutageHttpClient::requests(),
+        );
+    }
+
+    #[UseRecord('CityDirectoryTest/testGetReturnsACity.har')]
+    public function testStreamServesAReplayedAndACutResponseInParallel(): void
+    {
+        OutageHttpClient::cut('api.open-meteo.com', static fn (): MockResponse => new MockResponse('coupée', ['http_code' => 503]));
+
+        $transport = self::getContainer()->get('test.http_transport');
+        self::assertInstanceOf(HttpClientInterface::class, $transport);
+
+        $replayed = $transport->request('GET', 'https://geocoding-api.open-meteo.com/v1/get?id=2996944&language=fr');
+        $cut = $transport->request('GET', 'https://api.open-meteo.com/v1/forecast');
+
+        // Lit le statut avant de streamer : une 503 lèverait sinon à la lecture d'un morceau.
+        self::assertSame(200, $replayed->getStatusCode());
+        self::assertSame(503, $cut->getStatusCode());
+
+        $bodies = ['replayed' => '', 'cut' => ''];
+        $finished = [];
+        foreach ($transport->stream([$replayed, $cut]) as $response => $chunk) {
+            $key = $response === $replayed ? 'replayed' : 'cut';
+            $bodies[$key] .= $chunk->getContent();
+            if ($chunk->isLast()) {
+                $finished[] = $key;
+            }
+        }
+
+        self::assertSame('coupée', $bodies['cut']);
+        self::assertStringContainsString('"name":"Lyon"', $bodies['replayed']);
+        sort($finished);
+        self::assertSame(['cut', 'replayed'], $finished);
     }
 
     #[UseRecord]
