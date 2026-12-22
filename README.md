@@ -181,7 +181,7 @@ Elles sont assumées à ce niveau. Chacune renvoie à l'endroit où elle est exp
 ## Navigation dans le parcours
 
 - Niveau précédent : [symfony-junior-plus-plus-nv1](https://github.com/baptistedev-fullstack/symfony-junior-plus-plus-nv1), une API de catalogue avec API Platform et JWT.
-- Niveau suivant : `symfony-junior-plus-plus-nv3` (à venir).
+- Niveau suivant : [symfony-junior-plus-plus-nv3](https://github.com/baptistedev-fullstack/symfony-junior-plus-plus-nv3), un suivi de tickets avec le composant Workflow.
 - Il n'y a pas de test dans un navigateur ici : le site n'a pas de JavaScript. Les tests de bout en bout avec Panther arrivent en Junior++Nv4.
 
 ## Licence
