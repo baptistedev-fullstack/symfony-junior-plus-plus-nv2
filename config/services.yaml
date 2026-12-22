@@ -22,6 +22,14 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
+    # L'ordre d'affichage des sources est fixe.
+    App\Weather\WeatherComparator:
+        arguments:
+            $sources:
+                - '@App\Weather\Source\OpenMeteoSource'
+                - '@App\Weather\Source\MetNorwaySource'
+                - '@App\Weather\Source\WttrSource'
+
 when@test:
     services:
         # Accessibles depuis le conteneur de test, qui ne garde que les services publics.
@@ -45,6 +53,12 @@ when@test:
             public: true
         test.weather.http:
             alias: weather.http
+            public: true
+        test.weather.last:
+            alias: weather.last
+            public: true
+        test.weather_comparator:
+            alias: App\Weather\WeatherComparator
             public: true
         # Garde-fou : tout appel réseau est refusé, sauf pendant l'enregistrement des réponses.
         App\Tests\Support\NetworkGuardHttpClient:

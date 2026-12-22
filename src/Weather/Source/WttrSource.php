@@ -3,6 +3,7 @@
 namespace App\Weather\Source;
 
 use App\City\City;
+use App\Weather\CacheTag;
 use App\Weather\Reading;
 use App\Weather\UnreadableResponse;
 use Symfony\Component\Clock\ClockInterface;
@@ -39,7 +40,7 @@ final readonly class WttrSource implements WeatherSource
             Payload::coordinate($city->latitude),
             Payload::coordinate($city->longitude),
         );
-        $tag = sprintf('weather-%s-%d', $this->getKey(), $city->id);
+        $tag = CacheTag::for($this->getKey(), $city);
 
         // La durée de garde vient de l'en-tête Cache-Control de wttr.in : on pose seulement l'étiquette.
         return $this->client->request('GET', $url, ['extra' => ['cache_policy' => static function (CachePolicy $policy) use ($tag): void {

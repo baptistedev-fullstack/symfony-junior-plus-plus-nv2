@@ -3,6 +3,7 @@
 namespace App\Weather\Source;
 
 use App\City\City;
+use App\Weather\CacheTag;
 use App\Weather\Reading;
 use App\Weather\UnreadableResponse;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -37,7 +38,7 @@ final readonly class OpenMeteoSource implements WeatherSource
             Payload::coordinate($city->latitude),
             Payload::coordinate($city->longitude),
         );
-        $tag = sprintf('weather-%s-%d', $this->getKey(), $city->id);
+        $tag = CacheTag::for($this->getKey(), $city);
 
         return $this->client->request('GET', $url, ['extra' => ['cache_policy' => static function (CachePolicy $policy, int $statusCode) use ($tag): void {
             $policy->tag($tag);
