@@ -125,7 +125,7 @@ Une limite à connaître : **un enregistrement est une photo**. Si une API chang
 
 ## À essayer
 
-1. Prouvez que les tests de sources n'ont pas besoin du réseau, en lui coupant l'accès par un proxy qui n'existe pas : `HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 php bin/phpunit tests/City tests/Weather/Source`. Résultat chez l'auteur : `OK (124 tests, 388 assertions)`.
+1. Prouvez que les tests de sources n'ont pas besoin du réseau, en lui coupant l'accès par un proxy qui n'existe pas : `HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 php bin/phpunit tests/City tests/Weather/Source`. Ils passent, comme sans le proxy.
 2. **Retirez le fichier d'un test** : `mv tests/City/CityDirectoryTest/testUnknownNameGivesAnEmptyList.har /tmp/` puis `php bin/phpunit --filter testUnknownNameGivesAnEmptyList`. Le test échoue avec « No recorded response ». Remettez le fichier.
 3. **Retirez `#[UseRecord]`** de ce test : l'échec est `Appel réseau interdit en test`. Remettez l'attribut.
 4. Lisez les en-têtes d'un enregistrement : `jq -r '.log.entries[].response.headers[].name' tests/Weather/Source/MetNorwaySourceTest/testParsesARealResponse.har | sort -u`. Il n'y a plus de `x-backend-host`.

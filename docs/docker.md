@@ -27,7 +27,7 @@ docker compose down
 docker compose down -v
 ```
 
-Dans l'ordre : démarrer (en reconstruisant l'image, et en attendant que Redis soit prêt), voir les conteneurs, lire le journal de l'application, lancer les tests dans le conteneur, lister les clés Redis, tout arrêter, tout arrêter en supprimant aussi les volumes. `down -v` efface les données de Redis : ici, ce ne sont que des caches.
+Dans l'ordre : démarrer (en reconstruisant l'image, et en attendant que Redis soit prêt), voir les conteneurs, lire le journal de l'application, lancer les tests dans le conteneur, lister les clés Redis, tout arrêter, tout arrêter en supprimant aussi les volumes. `down -v` supprime les volumes nommés (ceux du serveur web). Redis n'a pas de volume (`docker inspect` sur son conteneur donne `Mounts: []`) : ses données, de simples caches, disparaissent avec le conteneur, que `down` supprime déjà.
 
 Il n'y a ni migration, ni fixtures : l'application n'a pas de base de données.
 
@@ -86,7 +86,7 @@ docker compose up -d --build -V --wait
 
 - **Dans le conteneur**, [compose.yaml](../compose.yaml) définit `REDIS_URL: redis://redis:6379` : l'adresse du service `redis` sur le réseau Compose, qui l'emporte sur `.env`.
 - **Avec la Symfony CLI** (`symfony serve` sur votre machine, Redis dans Docker), la CLI lit les conteneurs lancés par Compose et fournit le vrai `REDIS_URL`, avec le port aléatoire du moment : `symfony var:export` l'affiche. Utilisez-la pour lancer les commandes (`symfony console …`, `symfony php bin/phpunit`).
-- Le port 6390 est hors de la plage où Docker publie ses ports aléatoires (49152 à 65535), pour qu'une collision soit très improbable. Si un autre programme l'utilise chez vous, changez-le dans `.env.local`.
+- Le port 6390 est sous la plage des ports que le système attribue au hasard (32768 à 60999 sous Linux, 49152 à 65535 sous macOS, relevées sur ces systèmes), où Docker publie ses ports aléatoires, pour qu'une collision soit très improbable. Si un autre programme l'utilise chez vous, changez-le dans `.env.local`.
 
 ## L'image publiée sur GHCR
 

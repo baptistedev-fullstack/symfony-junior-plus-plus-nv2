@@ -66,13 +66,12 @@ Retirez `key: self::clientKey(...)` de la route de la ville : cinq de ces tests 
 
 ### Ce qui est nouveau en 8.2
 
-Trois arguments de `#[RateLimit]` (CHANGELOG de `symfony/http-kernel` 8.2) :
+Deux arguments de `#[RateLimit]` sont ajoutés par le CHANGELOG de `symfony/http-kernel` 8.2 (« Add the `$exposeHeaders` and `$if` arguments to `#[RateLimit]` »). Le même CHANGELOG permet aussi d'écrire des repères `{name}` dans la clé, pour lire les attributs de la requête : le projet ne s'en sert pas.
 
 - **`exposeHeaders: true`** : la réponse porte `X-RateLimit-Limit` (30), `X-RateLimit-Remaining` (ce qu'il reste) et `X-RateLimit-Reset` (l'instant de remise à zéro, en secondes Unix).
 - **`if:`** : la limite ne s'applique que si la fonction rend vrai. `hasSearch()` est vrai quand `?ville=` n'est pas vide : **le formulaire vide, affiché sans recherche, ne consomme rien**.
-- **`key:`** peut être une fonction (`\Closure`), plus seulement une chaîne.
 
-La classe `RateLimit` précise une conséquence : les jetons sont consommés « dès que le contrôleur est connu, avant la résolution de ses arguments, **sauf si** `$key` ou `$if` les lit (une `Closure`, ou une expression qui utilise `args`) ». Ici la clé est une `Closure` : le décompte se fait donc après la résolution des arguments, un peu plus tard. Cela n'a pas de conséquence visible, mais l'explique si vous lisez le code de `RateLimitAttributeListener`.
+Le projet donne aussi à `key:` une fonction (`\Closure`), `self::clientKey(...)` : ce n'est **pas** une nouveauté de la 8.2, l'attribut `#[RateLimit]` accepte une chaîne, une expression ou une `Closure` depuis son arrivée en 8.1. Une nouveauté 8.2 y touche pourtant : la classe `RateLimit` précise une conséquence (CHANGELOG 8.2 : les jetons sont consommés avant la résolution des arguments quand la clé ne les lit pas) : les jetons sont consommés « dès que le contrôleur est connu, avant la résolution de ses arguments, **sauf si** `$key` ou `$if` les lit (une `Closure`, ou une expression qui utilise `args`) ». Ici la clé est une `Closure` : le décompte se fait donc après la résolution des arguments, un peu plus tard. Cela n'a pas de conséquence visible, mais l'explique si vous lisez le code de `RateLimitAttributeListener`.
 
 Un essai réel, avec Redis vidé, 31 requêtes sur `/ville/2147483648` (un identifiant impossible : 404 sans appel aux sources, mais compté) :
 
@@ -80,7 +79,7 @@ Un essai réel, avec Redis vidé, 31 requêtes sur `/ville/2147483648` (un ident
 404 404 404 … (30 fois) … 429
 ```
 
-Puis `curl -s -D - -o /dev/null http://localhost:8080/ville/1` :
+Puis `curl -s -D - -o /dev/null http://localhost:8080/ville/1` (Symfony écrit `X-RateLimit-*` ; les noms d'en-têtes ne distinguent pas les majuscules, et le serveur les renvoie en `X-Ratelimit-*`) :
 
 ```
 HTTP/1.1 429 Too Many Requests
@@ -150,6 +149,6 @@ Documentation officielle : [le limiteur de débit](https://symfony.com/doc/curre
 ## À retenir
 
 - Un limiteur compte par **clé** ; la clé par défaut (IP + chemin) laisse contourner la limite par les chemins. Écrire la clé explicitement.
-- `exposeHeaders`, `if` et une clé en `Closure` sont les nouveautés de 8.2 utilisées ici.
+- `exposeHeaders` et `if` sont les deux nouveautés de 8.2 utilisées ici ; la clé en `Closure` existe depuis 8.1.
 - `lock_factory: null` est sans effet tant que `symfony/lock` est absent ; elle protège si on l'ajoute.
 - Sans verrou, une rafale simultanée dépasse un peu ; Redis coupé, il n'y a plus de limite ; derrière un proxy, il faut régler `trusted_proxies`.

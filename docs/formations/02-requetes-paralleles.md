@@ -96,7 +96,7 @@ Un test qui mesure le temps serait fragile. [testAllRequestsStartBeforeAnyIsRead
 
    Résultat mesuré pour ce guide : `en série : 1.54 s`, puis `en parallèle : 0.51 s`. Arrêtez les serveurs ensuite (`kill %1 %2 %3`, ou `pkill -f 'php -S 127.0.0.1:189'`).
 2. Lancez le test d'ordre : `php bin/phpunit --filter testAllRequestsStartBeforeAnyIsRead`.
-3. **Cassez le parallélisme.** Dans `wave()`, lisez la réponse tout de suite après l'avoir lancée (appelez `$this->read(...)` dans la première boucle, à la place de la seconde). Le test d'ordre échoue : `request:a, parse:a, request:b`… au lieu de trois `request:` d'abord. Lancez ensuite `php bin/phpunit tests/Weather/WeatherComparatorDurationTest.php` : `compare()` prend 6,02 s pour trois sources muettes, au lieu de 2 s. Remettez le code (`git checkout src/Weather/WeatherComparator.php`).
+3. **Cassez le parallélisme.** Dans `wave()`, lisez la réponse tout de suite après l'avoir lancée (appelez `$this->read(...)` dans la première boucle, à la place de la seconde). Le test d'ordre échoue : `request:a, parse:a, request:b`… au lieu de trois `request:` d'abord. Lancez ensuite `php bin/phpunit tests/Weather/WeatherComparatorDurationTest.php` : `compare()` prend 6,02 s pour trois sources muettes, au lieu de 2 s (relevé le 22 décembre 2026 en cassant le code ainsi : trois fois les 2 s de `timeout`). Remettez le code (`git checkout src/Weather/WeatherComparator.php`).
 4. Regardez les appels reçus par chaque faux serveur en lisant `requestCount()` dans [FakeSourceServers](../../tests/Support/FakeSourceServers.php), puis dans quels tests il sert.
 
 ## Commandes officielles utilisées

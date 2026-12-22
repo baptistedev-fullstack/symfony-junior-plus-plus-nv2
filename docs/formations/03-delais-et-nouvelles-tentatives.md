@@ -93,7 +93,7 @@ Un cas que ce choix assume : **une source en erreur rapide n'est pas relancée s
 | Une source, une requête | 3 s | `max_duration: 3` |
 | Première vague (trois sources) | 3 s | Les trois requêtes partent ensemble ; chacune a ses 3 s |
 | Seconde vague | 3,5 s au total, première vague comprise | `TOTAL_SECONDS` moins le temps écoulé |
-| Les trois sources, toutes pannes confondues | **3,5 s** | Mesuré plus bas : 1,8 à 3,0 s selon la panne |
+| Les trois sources, toutes pannes confondues | **3,5 s** | Mesuré plus bas : de 0 à 3,0 s selon la panne |
 
 Ce chiffre est celui du **comparateur**, donc des sources météo. La page d'une ville ajoute, **la première fois seulement**, l'appel au géocodage (la ville est ensuite gardée 24 h). Celui-ci a ses propres délais : au plus 3 s par tentative, deux tentatives et 200 ms de pause. C'est une borne calculée d'après la configuration, pas une mesure ; un géocodage muet, lui, est coupé à 2 s et donne une page « service indisponible » sans appeler les sources.
 

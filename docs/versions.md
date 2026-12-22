@@ -37,9 +37,9 @@ Chaque ligne a été contrôlée dans le CHANGELOG du composant (dans `vendor/`)
 | `extra.cache_policy` : une fonction qui reçoit la `CachePolicy`, le code de statut et les en-têtes, pour étiqueter une réponse ou forcer sa durée | HttpClient 8.2 | [OpenMeteoSource.php](../src/Weather/Source/OpenMeteoSource.php), [la fiche 4](formations/04-cache-http-et-cache-policy.md) |
 | `RecorderHttpClient` et les fichiers HAR, branché par défaut quand `framework.test` est vrai | HttpClient 8.2 | [la fiche 8](formations/08-tester-sans-internet.md) |
 | `#[UseRecord]` et la variable `SYMFONY_HTTP_RECORDER` (**dans `symfony/phpunit-bridge`**, pas dans http-client) | PHPUnit Bridge 8.2 | [CityDirectoryTest.php](../tests/City/CityDirectoryTest.php), [la fiche 8](formations/08-tester-sans-internet.md) |
-| Les arguments `exposeHeaders`, `if` et une clé en `Closure` sur `#[RateLimit]` | HttpKernel 8.2 | [WeatherController.php](../src/Controller/WeatherController.php), [la fiche 7](formations/07-limiter-les-requetes.md) |
+| Les arguments `exposeHeaders` et `if` de `#[RateLimit]` (la clé en `Closure` est plus ancienne, 8.1) | HttpKernel 8.2 | [WeatherController.php](../src/Controller/WeatherController.php), [la fiche 7](formations/07-limiter-les-requetes.md) |
 | La configuration de chaque composant à sa propre racine : `cache:`, `rate_limiter:` (et `framework.http_client` en alias) | 8.2 | [cache.yaml](../config/packages/cache.yaml), [rate_limiter.yaml](../config/packages/rate_limiter.yaml), [http_client.yaml](../config/packages/http_client.yaml) |
-| Les commandes `cache:pool:*` dans le composant Cache | Cache 8.2 | [la fiche 5](formations/05-cache-applicatif.md) |
+| `CacheBundle` : la configuration `cache:` à sa propre racine. Les commandes `cache:pool:*` ne sont pas nouvelles : elles ont changé de paquet (FrameworkBundle les fournissait avant) | Cache 8.2 | [cache.yaml](../config/packages/cache.yaml), [la fiche 5](formations/05-cache-applicatif.md) |
 
 ## Paquets de production (`require`)
 

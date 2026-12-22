@@ -180,7 +180,9 @@ final class DocsConsistencyTest extends KernelTestCase
         self::assertNull($limiter['lock_factory']);
 
         self::assertSame(21600, \App\Weather\LastReadingStore::MAX_AGE_SECONDS, 'La documentation dit 6 h.');
-        self::assertStringContainsString('6 h', $this->read('docs/formations/06-reponse-degradee.md'));
+        $stale = $this->read('docs/formations/06-reponse-degradee.md');
+        self::assertStringContainsString("## Le relevé de plus de 6 h est refusé\n", $stale);
+        self::assertStringContainsString('`MAX_AGE_SECONDS` vaut 21 600 (6 h)', $stale);
     }
 
     /**

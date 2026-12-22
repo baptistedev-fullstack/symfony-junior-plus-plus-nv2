@@ -16,7 +16,7 @@ Si les trois sont indisponibles, la page de la ville répond quand même **200**
 
 ## Pourquoi ça existe
 
-Parce que ce service est **une page qui dépend de trois autres services**. Chacun tombe de temps en temps : si la page tombait avec chacun, elle serait indisponible trois fois plus souvent que le pire des trois. Les visiteurs préfèrent un relevé de 5 h 00 marqué « dernier relevé » à une erreur.
+Parce que ce service est **une page qui dépend de trois autres services**. Chacun tombe de temps en temps : si la page tombait avec chacun, elle serait indisponible presque aussi souvent que les trois ensemble : bien plus souvent que la plus fragile des trois. Les visiteurs préfèrent un relevé de 5 h 00 marqué « dernier relevé » à une erreur.
 
 Cela demande un endroit où garder ce dernier relevé. Le cache HTTP de [la fiche 4](04-cache-http-et-cache-policy.md) ne le fait pas : une entrée **périmée** n'est pas resservie quand la source échoue (sauf `stale-if-error`, qu'aucune des trois sources n'envoie). D'où un **second cache**, `weather.last`, propre au projet : à chaque relevé frais, on écrit une copie, pour six heures.
 

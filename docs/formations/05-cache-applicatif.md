@@ -22,7 +22,7 @@ Le cache vit dans **Redis**, une base de données en mémoire, très rapide, par
 
 - **Le géocodage est lent et stable** : une ville ne change pas de coordonnées. On la garde 24 h, et la page d'une ville ne rappelle le géocodage qu'une fois par jour.
 - **Une recherche sans résultat est gardée 5 minutes** : un visiteur qui insiste sur un nom inexistant ne fait pas rappeler l'API à chaque fois, et la faute de frappe corrigée dans les cinq minutes n'est pas pénalisée longtemps.
-- **Les caches doivent survivre au processus.** En mode worker (FrankenPHP garde l'application chargée entre deux requêtes) comme en mode classique, la mémoire de PHP ne sert à rien d'une requête à l'autre ; Redis, si.
+- **Les caches doivent survivre au processus, et être partagés.** En mode classique (celui de `docker compose up`, le Caddyfile par défaut de l'image), PHP oublie tout à la fin de chaque requête. En mode worker (FrankenPHP garde l'application chargée ; seul `tests/verifier-pannes.sh` l'active, par `FRANKENPHP_CONFIG=worker ./public/index.php 1`), la mémoire de PHP **persiste** d'une requête à l'autre, et Symfony réinitialise seulement ses services marqués `kernel.reset`. Mais cette mémoire appartient à **un** processus (ou un fil) : un autre processus ne la voit pas, et un redémarrage l'efface. Redis est partagé par tous, et survit aux redémarrages de l'application.
 
 ## Où le voir dans ce projet
 

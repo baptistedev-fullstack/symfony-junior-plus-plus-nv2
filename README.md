@@ -36,7 +36,7 @@ curl -s 'http://localhost:8080/?ville=paris' | grep -o 'href="/ville/[0-9]*"' | 
 curl -s -D - -o /dev/null http://localhost:8080/ville/2988507
 ```
 
-La seconde commande affiche les en-têtes de la réponse, dont `X-Ratelimit-Remaining`, le nombre de requêtes qu'il vous reste dans la minute.
+La seconde commande affiche les en-têtes de la réponse, dont `X-Ratelimit-Remaining` (les noms d'en-têtes ne distinguent pas les majuscules : Symfony l'écrit `X-RateLimit-Remaining`, le serveur le renvoie en `X-Ratelimit-Remaining`), le nombre de requêtes qu'il vous reste dans la minute.
 
 Les tests, dans le conteneur :
 
