@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# bash -eo pipefail : une commande en échec au milieu d'un tube fait échouer l'étape (le défaut, bash -e, l'ignore).
+defaults:
+  run:
+    shell: bash
+
+# Aucune étape n'appelle les vraies API météo : les tests refusent le réseau, et les contrôles de pannes visent
+# tests/fake-sources.
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: intl
+          tools: composer
+          # pcov mesure la couverture des tests, plus vite que Xdebug.
+          coverage: pcov
+
+      - name: Repérer le cache Composer
+        id: composer-cache
+        run: |
+          dir=$(composer config cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer le cache Composer
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Valider composer.json
+        run: composer validate --strict
+
+      - name: Installer les dépendances
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Linter la configuration YAML
+        run: php bin/console lint:yaml config
+
+      - name: Linter le conteneur
+        run: php bin/console lint:container
+
+      - name: Vérifier le style du code
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+      # PHPStan lit le conteneur de test (var/cache/test/App_KernelTestDebugContainer.xml, voir phpstan.dist.neon) :
+      # il doit exister avant l'analyse.
+      - name: Chauffer le cache de test
+        env:
+          APP_ENV: test
+        run: php bin/console cache:warmup
+
+      - name: Analyser le code avec PHPStan
+        # La limite par défaut, 128 Mo, est dépassée.
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      - name: Lancer les tests avec la couverture
+        run: php bin/phpunit --coverage-clover var/coverage/clover.xml
+
+      - name: Vérifier le seuil de couverture
+        run: php tests/verifier-couverture.php var/coverage/clover.xml 90
+
+      - name: Auditer les dépendances PHP
+        run: composer audit
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Démarrer Redis et l'application
+        run: docker compose up -d --build --wait
+
+      # Avec les tests de durée : leurs serveurs locaux 127.0.0.1 tournent dans le conteneur.
+      - name: Lancer les tests dans le conteneur
+        run: docker compose exec -T app php bin/phpunit
+
+      # La preuve du niveau : la même image, en prod (APP_ENV=prod, APP_DEBUG=0, mode worker), face à de vraies
+      # pannes de sources et de Redis, sur le port 8081.
+      - name: Essayer de vraies pannes en prod
+        run: bash tests/verifier-pannes.sh
+
+      - name: Afficher les journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Arrêter les conteneurs
+        if: always()
+        run: docker compose -f compose.yaml -f compose.override.yaml -f tests/fake-sources/compose.yaml down -v
+
+  # Seulement après un push sur main, et seulement si les deux autres jobs sont verts. Le seul job qui écrit :
+  # packages: write, pour envoyer l'image sur GHCR avec le GITHUB_TOKEN du dépôt.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/baptistedev-fullstack/symfony-junior-plus-plus-nv2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Se connecter à GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # sha-<7 premiers caractères du commit> et dev, jamais latest : c'est une image de formation (dev), pas une
+      # image de production (le Dockerfile le dit aussi dans org.opencontainers.image.description). Le label source
+      # relie le paquet GHCR au dépôt ; title, url, vendor et version remplacent ceux hérités de l'image FrankenPHP.
+      - name: Construire l'image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.title=symfony-junior-plus-plus-nv2" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.vendor=$GITHUB_REPOSITORY_OWNER" \
+            --label "org.opencontainers.image.version=sha-${GITHUB_SHA::7}" \
+            --tag "$IMAGE:sha-${GITHUB_SHA::7}" \
+            --tag "$IMAGE:dev" \
+            .
+
+      - name: Envoyer l'image
+        run: |
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push "$IMAGE:dev"
+
+      - name: Se déconnecter de GHCR
+        if: always()
+        run: docker logout ghcr.io

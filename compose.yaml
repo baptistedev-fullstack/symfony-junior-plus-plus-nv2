@@ -2,6 +2,25 @@
 name: junior-plus-plus-nv2
 
 services:
+  app:
+    # Le nom de l'image construite. tests/verifier-pannes.sh ne le recopie pas : il le lit sur le conteneur app (docker inspect).
+    image: ${COMPOSE_PROJECT_NAME}-app
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      # Redis du réseau Compose. app attend qu'il soit prêt au démarrage, mais continue de répondre s'il s'arrête.
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/vendor
+      - /app/var
+      - caddy_data:/data
+      - caddy_config:/config
+
   redis:
     image: redis:8-alpine
     healthcheck:
@@ -9,3 +28,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+volumes:
+  caddy_data:
+  caddy_config:

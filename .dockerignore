@@ -1,0 +1,14 @@
+.git
+.github
+.env.local
+.env.local.php
+.env.*.local
+config/secrets/**/*.decrypt.private.php
+var
+vendor
+.DS_Store
+.phpunit.cache
+.php-cs-fixer.cache
+# Copies d'iCloud (« .env.local 2 », « prod.decrypt.private 2.php »…) : elles échapperaient aux règles ci-dessus.
+* 2*
+**/* 2*
