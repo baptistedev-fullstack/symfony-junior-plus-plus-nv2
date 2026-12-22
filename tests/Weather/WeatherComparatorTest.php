@@ -52,7 +52,7 @@ final class WeatherComparatorTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
 
         parent::tearDown();
     }
@@ -92,7 +92,7 @@ final class WeatherComparatorTest extends KernelTestCase
 
         // Le cache HTTP est vidé et MET Norway tombe : seule la mémoire du dernier relevé reste.
         $this->httpCache()->clear();
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
         $this->answerAll(5.5, 6.5, 8.5);
         $this->cutHost(self::MET_NORWAY, static fn (): MockResponse => new MockResponse('', ['error' => 'Connection refused']));
 
@@ -113,7 +113,7 @@ final class WeatherComparatorTest extends KernelTestCase
         $comparator->compare($this->paris());
 
         $this->httpCache()->clear();
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
         $this->clock->sleep(6 * 3600 + 60);
         $this->cutAll(static fn (): MockResponse => new MockResponse('', ['http_code' => 503]));
 
@@ -230,7 +230,7 @@ final class WeatherComparatorTest extends KernelTestCase
 
         // La source est rétablie : sa 500 (avec « Expires » ou « max-age ») ne doit pas être resservie. Le comparateur lit avec getContent(),
         // qui lève avant d'avoir lu le corps : le cache HTTP n'a rien gardé. Ce test garde la propriété ; l'invalidation est prouvée à part.
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
         $this->answerAll(5.0, 6.0, 8.0);
         $up = $comparator->compare($this->paris());
 

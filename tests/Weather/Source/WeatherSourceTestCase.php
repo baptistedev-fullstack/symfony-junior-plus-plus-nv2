@@ -23,7 +23,7 @@ abstract class WeatherSourceTestCase extends KernelTestCase
 
     protected function tearDown(): void
     {
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
 
         parent::tearDown();
     }

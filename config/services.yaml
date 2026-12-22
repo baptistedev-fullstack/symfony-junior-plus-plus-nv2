@@ -57,10 +57,16 @@ when@test:
         test.weather.last:
             alias: weather.last
             public: true
+        test.rate_limiter_cache:
+            alias: rate_limiter.test
+            public: true
         test.weather_comparator:
             alias: App\Weather\WeatherComparator
             public: true
         # Garde-fou : tout appel réseau est refusé, sauf pendant l'enregistrement des réponses.
+        # Les pages d'erreur des tests sont celles que verrait un visiteur.
+        App\Tests\Support\VisitorErrorPageListener:
+            autoconfigure: true
         App\Tests\Support\NetworkGuardHttpClient:
             decorates: http_client.transport
             decoration_priority: 200

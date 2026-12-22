@@ -28,3 +28,6 @@ when@test:
                 tags: true
             weather.last:
                 adapter: cache.adapter.array
+            # Réservé au limiteur des tests : sur disque, il survit au « reset » du noyau entre deux requêtes.
+            rate_limiter.test:
+                adapter: cache.adapter.filesystem

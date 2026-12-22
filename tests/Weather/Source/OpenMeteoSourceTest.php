@@ -82,7 +82,7 @@ final class OpenMeteoSourceTest extends WeatherSourceTestCase
         $failure->getContent(false);
 
         // La source est rétablie : la seconde requête voit le 200, pas la 500 gardée.
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
         $response = $this->source()->request($this->paris());
 
         self::assertSame(200, $response->getStatusCode());

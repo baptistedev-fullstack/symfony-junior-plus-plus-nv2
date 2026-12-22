@@ -1,0 +1,51 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Météo à {{ city.name }} - Météo comparée{% endblock %}
+
+{% block body %}
+    {% set place = [city.region, city.country]|filter(v => v is not empty)|join(', ') %}
+    <p><a href="{{ path('app_home') }}">&larr; Nouvelle recherche</a></p>
+    <h1>{{ city.name }}</h1>
+    {% if place is not empty %}<p class="place">{{ place }}</p>{% endif %}
+
+    {% if not anyAnswer %}
+        <p class="notice notice-error" role="alert">Aucune source ne répond pour le moment. Réessayez dans quelques minutes.</p>
+    {% else %}
+        {% set gap = comparison.temperatureGap %}
+        <p class="gap">
+            {% if gap is not null %}
+                Écart de température entre les sources à jour : <strong>{{ gap|format_number({fraction_digit: 1}, locale: 'fr') }} °C</strong>
+            {% else %}
+                Écart de température : moins de deux sources à jour, il ne peut pas être calculé.
+            {% endif %}
+        </p>
+    {% endif %}
+
+    <div class="sources">
+        {% for result in comparison.results %}
+            <section class="source source-{{ result.status.value }}" aria-labelledby="source-{{ loop.index }}">
+                <h2 id="source-{{ loop.index }}">{{ result.label }}</h2>
+                {% if result.reading is null %}
+                    <p class="status">Indisponible</p>
+                {% else %}
+                    {% set time = result.reading.observedAt|date('G \\h i', city.timezone) %}
+                    <p class="status">
+                        {% if result.status.value == 'fresh' %}
+                            Relevé de {{ time }} (heure locale)
+                        {% else %}
+                            Source injoignable, dernier relevé de {{ time }} (heure locale)
+                        {% endif %}
+                    </p>
+                    <dl>
+                        <dt>Température</dt>
+                        <dd class="temperature">{{ result.reading.temperatureCelsius|format_number({fraction_digit: 1}, locale: 'fr') }} °C</dd>
+                        <dt>Humidité</dt>
+                        <dd>{{ result.reading.humidityPercent is null ? 'non communiqué' : result.reading.humidityPercent ~ ' %' }}</dd>
+                        <dt>Vent</dt>
+                        <dd>{{ result.reading.windKmh is null ? 'non communiqué' : (result.reading.windKmh|format_number({fraction_digit: 0}, locale: 'fr') ~ ' km/h') }}</dd>
+                    </dl>
+                {% endif %}
+            </section>
+        {% endfor %}
+    </div>
+{% endblock %}

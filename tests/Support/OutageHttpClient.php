@@ -13,7 +13,7 @@ use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 /**
  * Coupe une source dans un test rejoué : les appels vers son hôte reçoivent la réponse imposée, sans toucher l'enregistrement.
  *
- * Garde aussi la liste des appels reçus. À remettre à zéro dans tearDown() avec reset().
+ * Garde aussi la liste des appels reçus. À remettre à zéro dans tearDown() avec forgetCuts() : le nom reset() est celui du service, que le noyau appelle entre deux requêtes.
  */
 final class OutageHttpClient implements HttpClientInterface
 {
@@ -26,7 +26,7 @@ final class OutageHttpClient implements HttpClientInterface
     private static array $requests = [];
 
     /**
-     * Les appels reçus depuis le dernier reset(), sous la forme « GET https://… », qu'ils soient rejoués, coupés ou réels :
+     * Les appels reçus depuis le dernier forgetCuts(), sous la forme « GET https://… », qu'ils soient rejoués, coupés ou réels :
      * un test s'en sert pour prouver qu'un code n'appelle la source qu'une fois.
      *
      * @return list<string>
@@ -44,7 +44,7 @@ final class OutageHttpClient implements HttpClientInterface
         self::$cuts[$host] = $response;
     }
 
-    public static function reset(): void
+    public static function forgetCuts(): void
     {
         self::$cuts = [];
         self::$requests = [];

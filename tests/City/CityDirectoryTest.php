@@ -16,7 +16,7 @@ final class CityDirectoryTest extends KernelTestCase
 {
     protected function tearDown(): void
     {
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
 
         parent::tearDown();
     }
@@ -188,7 +188,7 @@ final class CityDirectoryTest extends KernelTestCase
         } catch (CityDirectoryUnavailable) {
         }
 
-        OutageHttpClient::reset();
+        OutageHttpClient::forgetCuts();
 
         self::assertNotSame([], $this->directory()->search('Lyon'));
     }

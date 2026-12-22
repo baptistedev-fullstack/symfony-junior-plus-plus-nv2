@@ -9,6 +9,13 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class NetworkGuardTest extends KernelTestCase
 {
+    protected function tearDown(): void
+    {
+        OutageHttpClient::forgetCuts();
+
+        parent::tearDown();
+    }
+
     public function testAnUnrecordedCallIsRefused(): void
     {
         // La suite peut tourner avec SYMFONY_HTTP_RECORDER=missing pour enregistrer : ici, on veut le cas ordinaire.
