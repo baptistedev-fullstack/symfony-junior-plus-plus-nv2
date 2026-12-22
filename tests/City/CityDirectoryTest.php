@@ -118,6 +118,7 @@ final class CityDirectoryTest extends KernelTestCase
         yield 'fuseau vide' => [',"timezone":""'];
         yield 'fuseau inconnu de PHP' => [',"timezone":"Mars/Phobos"'];
         yield 'fuseau qui n\'est pas du texte' => [',"timezone":42'];
+        yield 'fuseau avec un octet nul' => [',"timezone":"Europe\u0000Paris"'];
     }
 
     #[DataProvider('placesWithoutUsableTimezone')]

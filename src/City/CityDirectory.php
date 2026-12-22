@@ -140,7 +140,8 @@ final readonly class CityDirectory
 
     private static function isKnownTimezone(string $timezone): bool
     {
-        if ('' === $timezone) {
+        // Un octet nul fait lever une ValueError à PHP (que PHPStan ne sait pas voir dans ce constructeur) : refusé avant.
+        if ('' === $timezone || str_contains($timezone, "\0")) {
             return false;
         }
         try {

@@ -17,7 +17,7 @@
 #   6. cache vidé, trois sources en 500 après 1,8 s : 200 en moins de 4 s ;
 #   7. Redis qui refuse la connexion, Redis figé (docker compose pause : il accepte la connexion et ne répond plus),
 #      puis Redis arrêté : 200 sur /, une recherche et une page de ville, chacune en moins de 5 s, et la durée ;
-#      Redis figé ET trois sources muettes (slow, puis 500 après 1,8 s) : durée mesurée, sans borne (voir docs/docker.md, limites) ;
+#      Redis figé ET trois sources muettes (slow, puis 500 après 1,8 s) : durée mesurée, sans borne (voir docs/formations/06-reponse-degradee.md, « Redis muet ») ;
 #   8. Redis relancé : la limite est de nouveau active (429 à la 31e requête).
 #
 # Chaque contrôle est affiché. Le premier écart arrête le script (code 1) avec la valeur attendue et la valeur reçue.

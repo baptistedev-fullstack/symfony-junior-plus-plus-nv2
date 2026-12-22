@@ -34,13 +34,14 @@ services:
     # Compose et la Symfony CLI fournissent leur propre REDIS_URL, sans délai. Sans eux, un Redis muet (réseau coupé,
     # processus figé) fait attendre 30 s la connexion et sans limite chaque lecture. Une page fait une trentaine
     # d'accès : 0,1 s chacun au pire. « timeout » : connexion ; « read_timeout » : lectures et écritures
-    # (read_write_timeout de Predis, voir RedisTrait::createConnection()).
+    # (read_write_timeout de Predis, voir RedisTrait::createConnection()). « class » impose Predis : avec l'extension PHP
+    # « redis » chargée, createConnection() choisirait \Redis, qui se connecte dès sa création (Redis coupé : une 500).
     app.redis:
         class: Predis\Client
         factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
         arguments:
             - '%env(REDIS_URL)%'
-            - { timeout: 0.1, read_timeout: 0.1 }
+            - { class: Predis\Client, timeout: 0.1, read_timeout: 0.1 }
 
 when@test:
     services:

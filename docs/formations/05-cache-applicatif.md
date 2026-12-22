@@ -58,8 +58,8 @@ Un **pool** est un espace de cache nommé, avec ses propres clés. Trois pools s
 - **Les adaptateurs** disent comment ranger. `cache.adapter.redis` garde des paires clé-valeur. `cache.adapter.redis_tag_aware` ajoute les **étiquettes** : à chaque entrée, on peut accrocher des mots-clés, et invalider d'un coup toutes les entrées qui portent l'un d'eux. Il range pour cela la relation étiquette → clés dans un Set Redis (`php bin/console debug:container weather.http` le dit : « Stores tag id <> cache id relationship as a Redis Set »).
 - **`tags: true`** est obligatoire pour un pool que l'on veut injecter comme `TagAwareCacheInterface`.
 - `weather.last` n'a pas d'étiquette : on ne jette jamais un dernier relevé par mot-clé.
-- `default_redis_provider: app.redis` dit où est Redis : le service `app.redis` de [services.yaml](../../config/services.yaml), construit à partir de `REDIS_URL` avec un délai de connexion et un délai de lecture de **0,1 s** (voir [la fiche 6](06-reponse-degradee.md#redis-muet-pas-seulement-coupé)). La clé racine est `cache:` : depuis Symfony 8.2, le composant Cache a son propre bundle (`CacheBundle`, CHANGELOG de `symfony/cache` 8.2).
-- **`predis/predis`** : si `redis` (l'extension) manque, Symfony utilise Predis tout seul, d'après l'adresse `redis://…`. Rien à configurer d'autre.
+- `default_redis_provider: app.redis` dit où est Redis : le service `app.redis` de [services.yaml](../../config/services.yaml), construit à partir de `REDIS_URL` avec un délai de connexion et un délai de lecture de **0,1 s** (voir [la fiche 6](06-reponse-degradee.md#redis-muet-pas-seulement-coupé)). La classe `Predis\Client` y est imposée : sans elle, dès que l'extension PHP `redis` est chargée, Symfony choisit `\Redis`, qui se connecte à la création du service et donne une 500 quand Redis est coupé. La clé racine est `cache:` : depuis Symfony 8.2, le composant Cache a son propre bundle (`CacheBundle`, CHANGELOG de `symfony/cache` 8.2).
+- **`predis/predis`** : le projet utilise Predis partout, que l'extension `redis` soit chargée ou non : `app.redis` impose `class: Predis\Client` (voir plus haut).
 
 ### Une clé, des étiquettes, une durée
 

@@ -16,7 +16,10 @@ final class RedisTimeoutTest extends KernelTestCase
     {
         $redis = self::getContainer()->get('test.redis');
 
+        // Toujours Predis : avec l'extension PHP « redis » chargée (la CI GitHub, la plupart des serveurs), createConnection()
+        // choisirait \Redis, qui se connecte dès sa création : Redis coupé, la page donnerait une 500.
         self::assertInstanceOf(Client::class, $redis);
+        self::assertFalse($redis->getConnection()->isConnected(), 'La connexion ne doit pas s\'ouvrir à la création du service.');
         $parameters = $redis->getConnection()->getParameters();
         // « timeout » : la connexion ; « read_write_timeout » : chaque lecture et chaque écriture (options « timeout » et
         // « read_timeout » de RedisAdapter::createConnection(), traduites par RedisTrait pour Predis).
