@@ -34,6 +34,18 @@ when@test:
         test.geocoding.client:
             alias: geocoding.client
             public: true
+        test.open_meteo.client:
+            alias: open_meteo.client
+            public: true
+        test.metno.client:
+            alias: metno.client
+            public: true
+        test.wttr.client:
+            alias: wttr.client
+            public: true
+        test.weather.http:
+            alias: weather.http
+            public: true
         # Garde-fou : tout appel réseau est refusé, sauf pendant l'enregistrement des réponses.
         App\Tests\Support\NetworkGuardHttpClient:
             decorates: http_client.transport
