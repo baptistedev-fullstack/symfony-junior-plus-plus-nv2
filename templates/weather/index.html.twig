@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ name is not empty ? 'Résultats pour « ' ~ name ~ ' »' : 'Rechercher une ville' }} - Météo comparée{% endblock %}
+
+{% block body %}
+    <h1>Comparer la météo d'une ville</h1>
+    <p class="lead">Trois sources, leurs derniers relevés : voyez si elles s'accordent.</p>
+
+    <form method="get" action="{{ path('app_home') }}" class="search" role="search">
+        <label for="ville">Nom de la ville</label>
+        <div class="search-row">
+            <input id="ville" name="ville" type="search" value="{{ name }}" maxlength="100" autocomplete="off" required>
+            <button type="submit">Rechercher</button>
+        </div>
+    </form>
+
+    {% if unavailable %}
+        <p class="notice notice-error" role="alert">La recherche de ville est momentanément indisponible.</p>
+    {% elseif name is not empty %}
+        {% if results is empty %}
+            <p class="notice">Aucune ville trouvée pour « {{ name }} ».</p>
+        {% else %}
+            <h2>Villes trouvées</h2>
+            <ul class="cities">
+                {% for city in results %}
+                    <li>
+                        <a href="{{ path('app_city', {id: city.id}) }}">
+                            <strong>{{ city.name }}</strong>
+                            {% if city.location is not empty %}<span class="place">{{ city.location }}</span>{% endif %}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endif %}
+{% endblock %}

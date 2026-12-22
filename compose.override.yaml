@@ -1,0 +1,12 @@
+services:
+  app:
+    # L'image tourne sous un utilisateur sans privilège ; en dev, le code du projet est monté dans /app et appartient
+    # à l'utilisateur de la machine (uid 1001 sur les runners GitHub, pas celui de l'image) : sans root, le conteneur
+    # ne pourrait pas y créer var/ ni .phpunit.cache. Root seulement ici, pour le montage de dev ; l'image publiée et
+    # le conteneur de prod de tests/verifier-pannes.sh tournent sans privilège.
+    user: root
+
+  redis:
+    # Port publié sur 127.0.0.1 seulement, choisi librement par Docker : `docker compose port redis 6379` donne l'adresse.
+    ports:
+      - "127.0.0.1::6379"

@@ -1,19 +1,34 @@
 # yaml-language-server: $schema=../schema.json
-#cache:
-    # Unique name of your app: used to compute stable namespaces for cache keys.
-    #prefix_seed: your_vendor_name/app_name
+cache:
+    # Les caches vivent dans Redis ; en test, tout est en mémoire (voir when@test).
+    app: cache.adapter.redis_tag_aware
+    # Connexion à délais courts : voir le service app.redis dans services.yaml.
+    default_redis_provider: app.redis
+    pools:
+        # Villes trouvées par le géocodage (24 h), étiquetées « city ».
+        city.cache:
+            adapter: cache.adapter.redis_tag_aware
+            tags: true
+        # Réponses HTTP des sources météo, étiquetées pour être invalidées.
+        weather.http:
+            adapter: cache.adapter.redis_tag_aware
+            tags: true
+        # Dernier relevé connu de chaque source, resservi quand elle tombe en panne.
+        weather.last:
+            adapter: cache.adapter.redis
 
-    # The "app" cache stores to the filesystem by default.
-    # The data in this cache should persist between deploys.
-    # Other options include:
-
-    # Redis
-    #app: cache.adapter.redis
-    #default_redis_provider: redis://localhost
-
-    # APCu (not recommended with heavy random-write workloads as memory fragmentation can cause perf issues)
-    #app: cache.adapter.apcu
-
-    # Namespaced pools use the above "app" backend by default
-    #pools:
-        #my.dedicated.cache: null
+when@test:
+    cache:
+        app: cache.adapter.array
+        pools:
+            city.cache:
+                adapter: cache.adapter.array
+                tags: true
+            weather.http:
+                adapter: cache.adapter.array
+                tags: true
+            weather.last:
+                adapter: cache.adapter.array
+            # Réservé au limiteur des tests : sur disque, il survit au « reset » du noyau entre deux requêtes.
+            rate_limiter.test:
+                adapter: cache.adapter.filesystem

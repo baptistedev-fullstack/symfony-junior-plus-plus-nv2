@@ -1,0 +1,14 @@
+rate_limiter:
+    # Recherche et pages de ville : un seul quota par adresse IP (voir WeatherController::clientKey()).
+    weather:
+        policy: sliding_window
+        limit: 30
+        interval: '1 minute'
+        # Sans verrou : Redis coupé ne doit pas donner une 500 (la page répond, sans limite).
+        lock_factory: null
+
+when@test:
+    rate_limiter:
+        weather:
+            # Le noyau de test vide les caches en mémoire entre deux requêtes : le quota serait perdu à chaque fois.
+            cache_pool: rate_limiter.test

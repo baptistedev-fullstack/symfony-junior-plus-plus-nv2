@@ -1,0 +1,13 @@
+.git
+.github
+.env.local*
+.env.*.local*
+**/*.decrypt.private*
+var
+vendor
+.phpunit.cache
+.php-cs-fixer.cache
+# Copies numérotées d'iCloud (« .env.local 3 », « prod.decrypt.private 3.php », « .DS_Store 2 »…) : un nom qui finit
+# autrement échapperait aux règles ci-dessus.
+**/* [0-9]*
+**/.DS_Store

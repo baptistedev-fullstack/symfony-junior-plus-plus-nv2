@@ -1,0 +1,10 @@
+{# Plus de 30 requêtes en une minute (limiteur « weather »). #}
+{% extends 'base.html.twig' %}
+
+{% block title %}Trop de recherches - Météo comparée{% endblock %}
+
+{% block body %}
+    <h1>Trop de recherches.</h1>
+    <p class="notice">Trop de recherches. Réessayez dans quelques instants.</p>
+    <p><a href="{{ path('app_home') }}">Revenir à la recherche</a></p>
+{% endblock %}

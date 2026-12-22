@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{% block title %}Météo comparée{% endblock %}</title>
+        <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    </head>
+    <body>
+        <a class="skip" href="#contenu">Aller au contenu</a>
+        <header class="site-header">
+            <a class="brand" href="{{ path('app_home') }}">Météo comparée</a>
+        </header>
+        <main id="contenu" tabindex="-1">
+            {% block body %}{% endblock %}
+        </main>
+        <footer class="site-footer">
+            <h2>Sources des données</h2>
+            <ul>
+                <li><a href="https://open-meteo.com/">Open-Meteo</a>, sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a></li>
+                <li>Données de <a href="https://www.met.no/en">MET Norway</a> (Institut météorologique norvégien), sous licences <a href="https://data.norge.no/nlod/en/2.0">NLOD 2.0</a> et <a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a></li>
+                <li><a href="https://wttr.in/">wttr.in</a></li>
+            </ul>
+        </footer>
+    </body>
+</html>

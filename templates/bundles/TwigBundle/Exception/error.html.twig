@@ -1,0 +1,21 @@
+{# Page autonome : elle doit s'afficher même si un gabarit commun est en panne.
+   Elle sert pour toutes les erreurs sauf 404 et 429 (400, 405, 500…) et n'affiche aucun détail technique. #}
+<!DOCTYPE html>
+<html lang="fr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Erreur - Météo comparée</title>
+        <style>
+            body { max-width: 40rem; margin: 0 auto; padding: 1rem; font-family: system-ui, sans-serif; line-height: 1.5; color: #1a2433; }
+            a { color: #0b4f9c; }
+            a:focus-visible { outline: 3px solid #0b4f9c; outline-offset: 2px; }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Une erreur est survenue.</h1>
+            <p><a href="/">Revenir à la recherche</a></p>
+        </main>
+    </body>
+</html>

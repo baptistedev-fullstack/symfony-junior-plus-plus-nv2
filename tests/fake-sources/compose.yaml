@@ -1,0 +1,26 @@
+# Ne sert qu'aux contrôles de tests/verifier-pannes.sh : ne jamais le lancer pour travailler.
+# Ajouté au compose.yaml du projet (docker compose -f compose.yaml -f compose.override.yaml -f tests/fake-sources/compose.yaml) :
+# un serveur PHP qui imite les quatre API météo, sur le réseau du projet. Un processus « php -S » par source
+# (géocodage 8001, Open-Meteo 8002, MET Norway 8003, wttr.in 8004), plus un cinquième (8000) pour les commandes de
+# tests/verifier-pannes.sh : « php -S » traite une requête à la fois, et un « slow » d'une source ne doit pas retarder
+# les autres. (PHP_CLI_SERVER_WORKERS ne les parallélise pas assez : essayé, la troisième requête attendait.)
+# Image PHP et non celle de app : base épinglée par digest (php:8.5.14-cli-alpine).
+services:
+  fake-sources:
+    image: php@sha256:1b48ad5ea01c402dc18f76243b8ff161212da7f344c4ebedef710a7d07961a13
+    command:
+      - sh
+      - -c
+      - |
+        for port in 8001 8002 8003 8004; do php -d output_buffering=0 -S "0.0.0.0:$$port" /srv/router.php & done
+        exec php -d output_buffering=0 -S 0.0.0.0:8000 /srv/router.php
+    volumes:
+      - ./tests/fake-sources:/srv:ro
+    # Port publié sur 127.0.0.1 seulement, choisi par Docker : le script le lit avec `docker compose port`.
+    ports:
+      - "127.0.0.1::8000"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(false === @file_get_contents('http://127.0.0.1:8000/_log') ? 1 : 0);"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

@@ -1,0 +1,35 @@
+# Le « + » du dossier est refusé dans un nom de projet Compose.
+name: junior-plus-plus-nv2
+
+services:
+  app:
+    # Le nom de l'image construite. tests/verifier-pannes.sh ne le recopie pas : il le lit sur le conteneur app (docker inspect).
+    image: ${COMPOSE_PROJECT_NAME}-app
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      # Redis du réseau Compose. app attend qu'il soit prêt au démarrage, mais continue de répondre s'il s'arrête.
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/vendor
+      - /app/var
+      - caddy_data:/data
+      - caddy_config:/config
+
+  redis:
+    # Épinglée par digest (l'index multi-architecture), comme les autres images ; l'étiquette est redis:8-alpine.
+    image: redis@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  caddy_data:
+  caddy_config:

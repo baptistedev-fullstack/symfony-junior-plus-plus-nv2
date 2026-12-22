@@ -1,0 +1,25 @@
+framework:
+    http_client:
+        default_options:
+            timeout: 2
+            max_duration: 3
+            headers:
+                User-Agent: 'symfony-junior-plus-plus-nv2/1.0 (+https://github.com/baptistedev-fullstack/symfony-junior-plus-plus-nv2)'
+        scoped_clients:
+            geocoding.client:
+                base_uri: '%env(GEOCODING_BASE_URI)%'
+                retry_failed:
+                    max_retries: 1
+                    delay: 200
+            open_meteo.client:
+                base_uri: '%env(OPEN_METEO_BASE_URI)%'
+                caching:
+                    cache_pool: weather.http
+            metno.client:
+                base_uri: '%env(METNO_BASE_URI)%'
+                caching:
+                    cache_pool: weather.http
+            wttr.client:
+                base_uri: '%env(WTTR_BASE_URI)%'
+                caching:
+                    cache_pool: weather.http

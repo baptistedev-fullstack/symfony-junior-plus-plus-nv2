@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Service indisponible - Météo comparée{% endblock %}
+
+{% block body %}
+    <h1>Service momentanément indisponible</h1>
+    <p class="notice notice-error" role="alert">La recherche de ville est momentanément indisponible.</p>
+    <p><a href="{{ path('app_home') }}">Retour à la recherche</a></p>
+{% endblock %}
