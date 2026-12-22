@@ -5,10 +5,8 @@ namespace App\Weather\Source;
 use App\City\City;
 use App\Weather\Reading;
 use App\Weather\UnreadableResponse;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[AutoconfigureTag('app.weather_source')]
 interface WeatherSource
 {
     /** Identifiant stable : 'open-meteo', 'met-norway' ou 'wttr'. */
