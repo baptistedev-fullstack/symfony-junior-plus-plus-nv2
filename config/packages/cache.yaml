@@ -2,7 +2,8 @@
 cache:
     # Les caches vivent dans Redis ; en test, tout est en mémoire (voir when@test).
     app: cache.adapter.redis_tag_aware
-    default_redis_provider: '%env(REDIS_URL)%'
+    # Connexion à délais courts : voir le service app.redis dans services.yaml.
+    default_redis_provider: app.redis
     pools:
         # Villes trouvées par le géocodage (24 h), étiquetées « city ».
         city.cache:

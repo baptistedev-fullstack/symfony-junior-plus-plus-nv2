@@ -30,11 +30,26 @@ services:
                 - '@App\Weather\Source\MetNorwaySource'
                 - '@App\Weather\Source\WttrSource'
 
+    # La connexion Redis des caches (cache.yaml : default_redis_provider). Les délais sont posés ici, pas dans REDIS_URL :
+    # Compose et la Symfony CLI fournissent leur propre REDIS_URL, sans délai. Sans eux, un Redis muet (réseau coupé,
+    # processus figé) fait attendre 30 s la connexion et sans limite chaque lecture. Une page fait une trentaine
+    # d'accès : 0,1 s chacun au pire. « timeout » : connexion ; « read_timeout » : lectures et écritures
+    # (read_write_timeout de Predis, voir RedisTrait::createConnection()).
+    app.redis:
+        class: Predis\Client
+        factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
+        arguments:
+            - '%env(REDIS_URL)%'
+            - { timeout: 0.1, read_timeout: 0.1 }
+
 when@test:
     services:
         # Accessibles depuis le conteneur de test, qui ne garde que les services publics.
         test.city_directory:
             alias: App\City\CityDirectory
+            public: true
+        test.redis:
+            alias: app.redis
             public: true
         test.http_transport:
             alias: http_client.transport

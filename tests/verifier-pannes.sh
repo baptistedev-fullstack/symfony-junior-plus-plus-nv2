@@ -15,12 +15,14 @@
 #   4. cache vidé, une source en HTML au lieu de JSON : 200, puis retour à la normale ;
 #   5. cache vidé, trois sources en « slow » : 200 en moins de 4 s ; puis retour à « ok » ;
 #   6. cache vidé, trois sources en 500 après 1,8 s : 200 en moins de 4 s ;
-#   7. Redis qui refuse la connexion, puis Redis arrêté : 200 sur /, une recherche et une page de ville, et la durée ;
+#   7. Redis qui refuse la connexion, Redis figé (docker compose pause : il accepte la connexion et ne répond plus),
+#      puis Redis arrêté : 200 sur /, une recherche et une page de ville, chacune en moins de 5 s, et la durée ;
+#      Redis figé ET trois sources muettes (slow, puis 500 après 1,8 s) : durée mesurée, sans borne (voir docs/docker.md, limites) ;
 #   8. Redis relancé : la limite est de nouveau active (429 à la 31e requête).
 #
 # Chaque contrôle est affiché. Le premier écart arrête le script (code 1) avec la valeur attendue et la valeur reçue.
 # Il supprime à la fin, même après un échec, ce qu'il a créé : les conteneurs de prod, fake-sources, et il relance
-# Redis s'il l'a arrêté. Les caches du projet (Redis) sont vidés : le script les remplit de ses propres relevés.
+# Redis s'il l'a arrêté ou figé. Les caches du projet (Redis) sont vidés : le script les remplit de ses propres relevés.
 # Compatible bash 3.2 (macOS) et Ubuntu 24.04. Demande curl 7.71 ou plus, jq et awk.
 set -u
 
@@ -35,6 +37,7 @@ cd "$(dirname "$0")/.." || exit 1
 dossier="$(mktemp -d)" || { echo "ÉCHEC : mktemp a échoué." >&2; exit 1; }
 conteneurs=()
 redis_arrete=''
+redis_fige=''
 fake=''
 
 dc() {
@@ -66,6 +69,9 @@ nettoyer() {
     [ "$code" -eq 0 ] || { echo "--- journaux de $c" >&2; docker logs --tail 20 "$c" >&2 2>&1; }
     docker rm -f -v "$c" > /dev/null 2>&1 || { echo "ÉCHEC : le conteneur $c n'a pas pu être supprimé." >&2; [ "$code" -ne 0 ] || code=1; }
   done
+  if [ -n "$redis_fige" ]; then
+    dc unpause redis > /dev/null 2>&1 || { echo "ÉCHEC : Redis n'a pas pu être dégelé." >&2; [ "$code" -ne 0 ] || code=1; }
+  fi
   if [ -n "$redis_arrete" ]; then
     dc start redis > /dev/null 2>&1 || { echo "ÉCHEC : Redis n'a pas pu être relancé." >&2; [ "$code" -ne 0 ] || code=1; }
   fi
@@ -299,7 +305,7 @@ trois_pages() {
     # Redis coupé, il n'y a pas de cache : la page de ville montre trois relevés frais, pas seulement un statut 200.
     [ "$chemin" != "/ville/$paris" ] || verifier "$2 : page de ville : trois relevés frais" 3 "$(nombre 'Relevé de')"
     moins_de "$duree" 5 || echec "$2 : GET $chemin a pris $duree s (plus de 5 s)" \
-      "réglez un délai de connexion court dans le DSN de Redis (config/packages/cache.yaml et .env : ?timeout=…)"
+      "les délais de connexion et de lecture de Redis (service app.redis, config/services.yaml) manquent ou sont trop longs"
   done
 }
 
@@ -310,7 +316,29 @@ attendre "http://127.0.0.1:$((port + 1))"
 trois_pages "http://127.0.0.1:$((port + 1))" "Redis qui refuse la connexion"
 docker rm -f -v "$refuse" > /dev/null
 
-echo "== 7b. Redis arrêté (le nom DNS n'existe plus) =="
+echo "== 7b. Redis figé (docker compose pause : connexion acceptée, aucune réponse) =="
+dc pause redis > /dev/null || echec "Redis n'a pas pu être figé."
+redis_fige=1
+trois_pages "$site" "Redis figé"
+echo "-- Redis figé ET trois sources muettes : durée mesurée, sans borne"
+tout_en slow500
+page_ville
+verifier "Redis figé et trois sources en 500 après 1,8 s : statut" 200 "$statut"
+echo "OK : Redis figé et trois sources en 500 après 1,8 s : $duree s (mesure, sans borne : voir docs/formations/06-reponse-degradee.md)"
+tout_en slow
+page_ville
+verifier "Redis figé et trois sources en slow : statut" 200 "$statut"
+echo "OK : Redis figé et trois sources en slow : $duree s (mesure, sans borne : voir docs/formations/06-reponse-degradee.md)"
+tout_en ok
+dc unpause redis > /dev/null || echec "Redis n'a pas pu être dégelé."
+redis_fige=''
+attendre_slow
+visite "/ville/$paris"
+verifier "Redis dégelé : page de ville" 200 "$statut"
+moins_de "$duree" 2 || echec "Redis dégelé : la page de ville doit répondre en moins de 2 s" "durée : $duree s"
+verifier "Redis dégelé : trois relevés frais" 3 "$(nombre 'Relevé de')"
+
+echo "== 7c. Redis arrêté (le nom DNS n'existe plus) =="
 dc stop redis > /dev/null || echec "Redis n'a pas pu être arrêté."
 redis_arrete=1
 trois_pages "$site" "Redis arrêté"
