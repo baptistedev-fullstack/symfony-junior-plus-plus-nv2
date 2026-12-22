@@ -46,8 +46,16 @@ abstract class WeatherSourceTestCase extends KernelTestCase
     /** Un corps valide, pour les tests qui ne regardent pas son contenu. */
     abstract protected function validBody(): string;
 
-    /** Un corps valide dont la température est remplacée par $temperature (null : le champ est écrit « null »). */
-    abstract protected function bodyWithTemperature(mixed $temperature): string;
+    /** Un corps valide avec ces valeurs brutes ; le vent est écrit dans l'unité de la source (MET Norway : m/s). */
+    abstract protected function bodyWithValues(mixed $temperature, mixed $humidity, mixed $wind): string;
+
+    /** Le vent $kmh, écrit comme la source l'écrirait (MET Norway : en m/s, wttr.in : en chaîne). */
+    abstract protected function windInput(float $kmh): mixed;
+
+    protected function bodyWithTemperature(mixed $temperature): string
+    {
+        return $this->bodyWithValues($temperature, 50, $this->windInput(10.0));
+    }
 
     public function testCoordinatesAreRounded(): void
     {
@@ -92,6 +100,65 @@ abstract class WeatherSourceTestCase extends KernelTestCase
             } catch (UnreadableResponse) {
             }
         }
+    }
+
+    public function testTemperatureBoundsAreInclusive(): void
+    {
+        self::assertSame(-90.0, $this->source()->parse($this->bodyWithTemperature(-90))->temperatureCelsius);
+        self::assertSame(60.0, $this->source()->parse($this->bodyWithTemperature(60))->temperatureCelsius);
+
+        foreach ([-90.1, 60.1, 1e30, -1e30] as $temperature) {
+            try {
+                $this->source()->parse($this->bodyWithTemperature($temperature));
+                self::fail('Une température invraisemblable doit être refusée : '.$temperature);
+            } catch (UnreadableResponse) {
+            }
+        }
+    }
+
+    #[DataProvider('humidities')]
+    public function testHumidityOutsideZeroToHundredIsNull(mixed $humidity, ?int $expected): void
+    {
+        $reading = $this->source()->parse($this->bodyWithValues(5, $humidity, $this->windInput(10.0)));
+
+        self::assertSame(5.0, $reading->temperatureCelsius, 'Le relevé est gardé.');
+        self::assertSame($expected, $reading->humidityPercent);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, ?int}>
+     */
+    public static function humidities(): iterable
+    {
+        yield '0' => [0, 0];
+        yield '100' => [100, 100];
+        yield '57,6 arrondi' => [57.6, 58];
+        yield '150' => [150, null];
+        yield '100,4' => [100.4, null];
+        yield '-1' => [-1, null];
+        yield '1e30' => [1e30, null];
+        yield '-1e30' => [-1e30, null];
+    }
+
+    #[DataProvider('winds')]
+    public function testWindOutsideZeroTo500KmhIsNull(float $kmh, ?float $expected): void
+    {
+        $reading = $this->source()->parse($this->bodyWithValues(5, 50, $this->windInput($kmh)));
+
+        self::assertSame(5.0, $reading->temperatureCelsius, 'Le relevé est gardé.');
+        self::assertSame($expected, $reading->windKmh);
+    }
+
+    /**
+     * @return iterable<string, array{float, ?float}>
+     */
+    public static function winds(): iterable
+    {
+        yield '0' => [0.0, 0.0];
+        yield '500' => [500.0, 500.0];
+        yield '500,1' => [500.1, null];
+        yield '-1' => [-1.0, null];
+        yield '1e30' => [1e30, null];
     }
 
     public function testResponseCarriesTheCityTag(): void

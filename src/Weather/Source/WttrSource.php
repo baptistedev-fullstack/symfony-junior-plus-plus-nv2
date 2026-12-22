@@ -13,6 +13,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 final readonly class WttrSource implements WeatherSource
 {
+    private const int CLOCK_SKEW_MINUTES = 15;
+
     public function __construct(
         #[Autowire(service: 'wttr.client')]
         private HttpClientInterface $client,
@@ -53,21 +55,22 @@ final readonly class WttrSource implements WeatherSource
         }
 
         // temp_C, humidity et windspeedKmph sont des chaînes.
-        $temperature = Payload::number($current['temp_C'] ?? null);
+        $temperature = Payload::temperature($current['temp_C'] ?? null);
         if (null === $temperature) {
             throw new UnreadableResponse('wttr.in : la température manque ou est illisible.');
         }
 
         return new Reading(
             $temperature,
-            Payload::percent($current['humidity'] ?? null),
-            Payload::number($current['windspeedKmph'] ?? null),
+            Payload::humidity($current['humidity'] ?? null),
+            Payload::wind(Payload::number($current['windspeedKmph'] ?? null)),
             $this->observedAt($current['observation_time'] ?? null),
         );
     }
 
     /**
      * « 11:29 PM » est en UTC et sans date : si l'heure obtenue aujourd'hui est dans le futur, le relevé date de la veille.
+     * Une avance de 15 minutes au plus est un simple décalage d'horloge : le relevé reste du jour même.
      */
     private function observedAt(mixed $time): \DateTimeImmutable
     {
@@ -80,6 +83,6 @@ final readonly class WttrSource implements WeatherSource
         $now = $this->clock->now()->setTimezone($utc);
         $observedAt = $now->setTime((int) $parsed->format('H'), (int) $parsed->format('i'));
 
-        return $observedAt > $now ? $observedAt->modify('-1 day') : $observedAt;
+        return $observedAt > $now->modify('+'.self::CLOCK_SKEW_MINUTES.' minutes') ? $observedAt->modify('-1 day') : $observedAt;
     }
 }

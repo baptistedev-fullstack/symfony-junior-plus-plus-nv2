@@ -4,6 +4,7 @@ namespace App\Tests\Weather\Source;
 
 use App\Weather\Source\MetNorwaySource;
 use App\Weather\Source\WeatherSource;
+use App\Weather\UnreadableResponse;
 use Symfony\Bridge\PhpUnit\Attribute\UseRecord;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
@@ -71,6 +72,24 @@ final class MetNorwaySourceTest extends WeatherSourceTestCase
         self::assertSame(1.0, $this->source(new MockClock('2026-12-22 00:20:00 UTC'))->parse($body)->temperatureCelsius);
     }
 
+    public function testAnEntryMoreThanTwoHoursAwayIsRefused(): void
+    {
+        $clock = new MockClock('2026-12-22 01:16:00 UTC');
+
+        // Exactement 2 h : gardée.
+        $reading = $this->source($clock)->parse($this->bodyWithEntries([['2026-12-22T03:16:00Z', 4, 80, 1.0]]));
+        self::assertSame(4.0, $reading->temperatureCelsius);
+
+        // Une seconde de plus, ou de moins dans le passé : refusée, même si une seule entrée existe.
+        foreach (['2026-12-22T03:16:01Z', '2026-12-21T23:15:59Z'] as $time) {
+            try {
+                $this->source($clock)->parse($this->bodyWithEntries([[$time, 4, 80, 1.0]]));
+                self::fail('Une entrée à plus de 2 h doit être refusée : '.$time);
+            } catch (UnreadableResponse) {
+            }
+        }
+    }
+
     public function testMissingHumidityOrWindIsNull(): void
     {
         $reading = $this->source()->parse('{"properties":{"timeseries":[{"time":"2026-12-22T01:00:00Z","data":{"instant":{"details":{"air_temperature":5.5,"relative_humidity":null}}}}]}}');
@@ -100,11 +119,20 @@ final class MetNorwaySourceTest extends WeatherSourceTestCase
         return $this->bodyWithEntries([['2026-12-22T01:00:00Z', 5, 80, 3.5]]);
     }
 
-    protected function bodyWithTemperature(mixed $temperature): string
+    protected function bodyWithValues(mixed $temperature, mixed $humidity, mixed $wind): string
     {
         return json_encode(['properties' => ['timeseries' => [
-            ['time' => '2026-12-22T01:00:00Z', 'data' => ['instant' => ['details' => ['air_temperature' => $temperature]]]],
+            ['time' => '2026-12-22T01:00:00Z', 'data' => ['instant' => ['details' => [
+                'air_temperature' => $temperature,
+                'relative_humidity' => $humidity,
+                'wind_speed' => $wind,
+            ]]]],
         ]]], JSON_THROW_ON_ERROR);
+    }
+
+    protected function windInput(float $kmh): float
+    {
+        return $kmh / 3.6;
     }
 
     /**

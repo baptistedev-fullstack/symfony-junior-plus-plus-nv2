@@ -56,7 +56,7 @@ final readonly class OpenMeteoSource implements WeatherSource
             throw new UnreadableResponse('Open-Meteo : « current » manque.');
         }
 
-        $temperature = Payload::number($current['temperature_2m'] ?? null);
+        $temperature = Payload::temperature($current['temperature_2m'] ?? null);
         if (null === $temperature) {
             throw new UnreadableResponse('Open-Meteo : la température manque ou est illisible.');
         }
@@ -69,8 +69,8 @@ final readonly class OpenMeteoSource implements WeatherSource
 
         return new Reading(
             $temperature,
-            Payload::percent($current['relative_humidity_2m'] ?? null),
-            Payload::number($current['wind_speed_10m'] ?? null),
+            Payload::humidity($current['relative_humidity_2m'] ?? null),
+            Payload::wind(Payload::number($current['wind_speed_10m'] ?? null)),
             $observedAt,
         );
     }

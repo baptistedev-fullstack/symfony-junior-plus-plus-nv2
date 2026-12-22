@@ -86,18 +86,14 @@ final class CityDirectoryTest extends KernelTestCase
     {
         OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(...$response));
 
-        $afterFirstAttempt = 0;
-        for ($i = 0; $i < 2; ++$i) {
-            try {
-                $this->directory()->search('Lyon');
-                self::fail('Une réponse inutilisable doit lever CityDirectoryUnavailable.');
-            } catch (CityDirectoryUnavailable) {
-            }
-            $afterFirstAttempt = 0 === $i ? count(OutageHttpClient::requests()) : $afterFirstAttempt;
-        }
+        $this->assertSearchFails();
+        $requestsAfterFirstAttempt = count(OutageHttpClient::requests());
+
+        $this->assertSearchFails();
+        $requestsAfterSecondAttempt = count(OutageHttpClient::requests());
 
         // Rien n'est gardé : la seconde tentative appelle encore la source (une 500 est de plus retentée une fois).
-        self::assertGreaterThan($afterFirstAttempt, count(OutageHttpClient::requests()));
+        self::assertGreaterThan($requestsAfterFirstAttempt, $requestsAfterSecondAttempt);
     }
 
     /**
@@ -195,6 +191,17 @@ final class CityDirectoryTest extends KernelTestCase
         OutageHttpClient::reset();
 
         self::assertNotSame([], $this->directory()->search('Lyon'));
+    }
+
+    private function assertSearchFails(): void
+    {
+        try {
+            $this->directory()->search('Lyon');
+        } catch (CityDirectoryUnavailable) {
+            return;
+        }
+
+        self::fail('Une réponse inutilisable doit lever CityDirectoryUnavailable.');
     }
 
     private function directory(): CityDirectory

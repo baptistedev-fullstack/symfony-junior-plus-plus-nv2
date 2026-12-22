@@ -109,8 +109,18 @@ final class OpenMeteoSourceTest extends WeatherSourceTestCase
         return '{"current":{"time":"2026-12-22T01:15","temperature_2m":8.5,"relative_humidity_2m":81,"wind_speed_10m":12.3}}';
     }
 
-    protected function bodyWithTemperature(mixed $temperature): string
+    protected function bodyWithValues(mixed $temperature, mixed $humidity, mixed $wind): string
     {
-        return json_encode(['current' => ['time' => '2026-12-22T01:15', 'temperature_2m' => $temperature]], JSON_THROW_ON_ERROR);
+        return json_encode(['current' => [
+            'time' => '2026-12-22T01:15',
+            'temperature_2m' => $temperature,
+            'relative_humidity_2m' => $humidity,
+            'wind_speed_10m' => $wind,
+        ]], JSON_THROW_ON_ERROR);
+    }
+
+    protected function windInput(float $kmh): float
+    {
+        return $kmh;
     }
 }

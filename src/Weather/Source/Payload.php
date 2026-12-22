@@ -44,13 +44,32 @@ final class Payload
     }
 
     /**
-     * Une valeur secondaire (humidité, vent) : absente ou illisible, elle vaut null et le relevé est gardé.
+     * Une température en °C, plausible sur Terre (-90 à 60, bornes comprises) ; null sinon.
      */
-    public static function percent(mixed $value): ?int
+    public static function temperature(mixed $value): ?float
     {
         $number = self::number($value);
 
-        return null === $number ? null : (int) round($number);
+        return null !== $number && $number >= -90.0 && $number <= 60.0 ? $number : null;
+    }
+
+    /**
+     * Une humidité de 0 à 100 %, arrondie ; null si elle est absente ou hors plage.
+     * La plage est contrôlée avant la conversion en entier : (int) 1e30 est un avertissement PHP.
+     */
+    public static function humidity(mixed $value): ?int
+    {
+        $number = self::number($value);
+
+        return null !== $number && $number >= 0.0 && $number <= 100.0 ? (int) round($number) : null;
+    }
+
+    /**
+     * Un vent en km/h, de 0 à 500 (bornes comprises) ; null si absent ou hors plage.
+     */
+    public static function wind(?float $kmh): ?float
+    {
+        return null !== $kmh && $kmh >= 0.0 && $kmh <= 500.0 ? $kmh : null;
     }
 
     /**

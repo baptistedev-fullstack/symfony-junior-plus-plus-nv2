@@ -62,6 +62,24 @@ final class WttrSourceTest extends WeatherSourceTestCase
         self::assertSame('2026-12-22T01:10:00+00:00', $reading->observedAt->format('c'));
     }
 
+    public function testAnObservationSlightlyAheadOfTheClockIsStillToday(): void
+    {
+        $clock = new MockClock('2026-12-22 01:16:00 UTC');
+
+        // 10 min d'avance (horloges décalées) : le jour même. 15 min : encore.
+        self::assertSame('2026-12-22T01:26:00+00:00', $this->source($clock)->parse($this->bodyAt('01:26 AM'))->observedAt->format('c'));
+        self::assertSame('2026-12-22T01:31:00+00:00', $this->source($clock)->parse($this->bodyAt('01:31 AM'))->observedAt->format('c'));
+    }
+
+    public function testAnObservationFarAheadOfTheClockIsYesterday(): void
+    {
+        $clock = new MockClock('2026-12-22 01:16:00 UTC');
+
+        // 20 min d'avance : c'est la veille.
+        self::assertSame('2026-12-21T01:36:00+00:00', $this->source($clock)->parse($this->bodyAt('01:36 AM'))->observedAt->format('c'));
+        self::assertSame('2026-12-21T01:32:00+00:00', $this->source($clock)->parse($this->bodyAt('01:32 AM'))->observedAt->format('c'));
+    }
+
     public function testValuesAreReadFromStrings(): void
     {
         $reading = $this->source()->parse($this->bodyAt('01:10 AM'));
@@ -100,9 +118,19 @@ final class WttrSourceTest extends WeatherSourceTestCase
         return $this->bodyAt('01:10 AM');
     }
 
-    protected function bodyWithTemperature(mixed $temperature): string
+    protected function bodyWithValues(mixed $temperature, mixed $humidity, mixed $wind): string
     {
-        return json_encode(['current_condition' => [['temp_C' => $temperature, 'observation_time' => '01:10 AM']]], JSON_THROW_ON_ERROR);
+        return json_encode(['current_condition' => [[
+            'temp_C' => $temperature,
+            'humidity' => $humidity,
+            'windspeedKmph' => $wind,
+            'observation_time' => '01:10 AM',
+        ]]], JSON_THROW_ON_ERROR);
+    }
+
+    protected function windInput(float $kmh): string
+    {
+        return (string) $kmh;
     }
 
     private function bodyAt(string $observationTime): string

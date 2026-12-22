@@ -14,6 +14,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final readonly class MetNorwaySource implements WeatherSource
 {
     private const float KMH_PER_METER_PER_SECOND = 3.6;
+    private const int MAX_GAP_SECONDS = 7200;
 
     public function __construct(
         #[Autowire(service: 'metno.client')]
@@ -73,10 +74,13 @@ final readonly class MetNorwaySource implements WeatherSource
         if (null === $closest) {
             throw new UnreadableResponse('MET Norway : aucune entrée datée.');
         }
+        if ($closestGap > self::MAX_GAP_SECONDS) {
+            throw new UnreadableResponse('MET Norway : l\'entrée la plus proche est à plus de 2 h.');
+        }
 
         [$entry, $observedAt] = $closest;
         $details = $entry['data']['instant']['details'] ?? null;
-        $temperature = is_array($details) ? Payload::number($details['air_temperature'] ?? null) : null;
+        $temperature = is_array($details) ? Payload::temperature($details['air_temperature'] ?? null) : null;
         if (null === $temperature) {
             throw new UnreadableResponse('MET Norway : la température manque ou est illisible.');
         }
@@ -85,8 +89,8 @@ final readonly class MetNorwaySource implements WeatherSource
 
         return new Reading(
             $temperature,
-            Payload::percent($details['relative_humidity'] ?? null),
-            null === $wind ? null : round($wind * self::KMH_PER_METER_PER_SECOND, 1),
+            Payload::humidity($details['relative_humidity'] ?? null),
+            Payload::wind(null === $wind ? null : round($wind * self::KMH_PER_METER_PER_SECOND, 1)),
             $observedAt,
         );
     }
