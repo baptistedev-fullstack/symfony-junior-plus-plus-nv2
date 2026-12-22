@@ -75,6 +75,43 @@ final class SearchPageTest extends WeatherWebTestCase
         self::assertSame([], OutageHttpClient::requests());
     }
 
+    public function testInvalidUtf8IsNot500(): void
+    {
+        $this->geocodingSearchReturns([]);
+        $client = static::createClient();
+
+        $client->request('GET', '/?ville=%FF%FE');
+
+        self::assertLessThan(500, $client->getResponse()->getStatusCode());
+        $this->assertSelectorExists('form input[name="ville"]');
+    }
+
+    public function testVeryLongNameIsCutAndIsNot500(): void
+    {
+        $this->geocodingSearchReturns([]);
+        $client = static::createClient();
+
+        $client->request('GET', '/', ['ville' => str_repeat('a', 10000)]);
+
+        $this->assertResponseIsSuccessful();
+        self::assertSame(100, mb_strlen((string) $client->getCrawler()->filter('#ville')->attr('value')));
+        self::assertSame(['GET https://geocoding-api.open-meteo.com/v1/search?name='.str_repeat('a', 100).'&count=5&language=fr'], OutageHttpClient::requests());
+    }
+
+    public function testCityNameAndRegionFromTheGeocodingAreEscaped(): void
+    {
+        $this->geocodingSearchReturns([self::cityRow(7, '<b>"Ville"</b>', '<i>"Région"</i>', 'Pays&Co', 'Europe/Paris')]);
+        $client = static::createClient();
+
+        $client->request('GET', '/', ['ville' => 'Ville']);
+
+        $html = (string) $client->getResponse()->getContent();
+        self::assertStringNotContainsString('<b>', $html);
+        self::assertStringNotContainsString('<i>', $html);
+        self::assertStringContainsString('&lt;b&gt;&quot;Ville&quot;&lt;/b&gt;', $html);
+        self::assertStringContainsString('&lt;i&gt;&quot;Région&quot;&lt;/i&gt;, Pays&amp;Co', $html);
+    }
+
     public function testGeocodingOutageIsAMessage(): void
     {
         $this->geocodingIsDown();

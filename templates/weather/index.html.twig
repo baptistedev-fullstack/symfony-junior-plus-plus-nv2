@@ -26,8 +26,7 @@
                     <li>
                         <a href="{{ path('app_city', {id: city.id}) }}">
                             <strong>{{ city.name }}</strong>
-                            {% set place = [city.region, city.country]|filter(v => v is not empty)|join(', ') %}
-                            {% if place is not empty %}<span class="place">{{ place }}</span>{% endif %}
+                            {% if city.location is not empty %}<span class="place">{{ city.location }}</span>{% endif %}
                         </a>
                     </li>
                 {% endfor %}

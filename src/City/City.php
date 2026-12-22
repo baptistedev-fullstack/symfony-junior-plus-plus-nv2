@@ -14,4 +14,12 @@ final readonly class City
         public string $timezone,
     ) {
     }
+
+    /**
+     * « Région, pays », ou la région seule quand le pays manque (La Réunion) ; vide si aucun des deux.
+     */
+    public function location(): string
+    {
+        return implode(', ', array_filter([$this->region, $this->country], static fn (?string $part): bool => null !== $part && '' !== $part));
+    }
 }

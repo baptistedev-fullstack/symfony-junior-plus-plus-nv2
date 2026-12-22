@@ -61,6 +61,24 @@ final class RateLimitTest extends WeatherWebTestCase
         $this->assertResponseStatusCodeSame(429);
     }
 
+    public function testHeadAndUrlVariantsCountInTheSameQuota(): void
+    {
+        $this->geocodingKnowsNoCity();
+        $client = static::createClient();
+        $client->disableReboot();
+
+        for ($i = 0; $i < 10; ++$i) {
+            $client->request('GET', '/ville/5');
+            $client->request('HEAD', '/ville/6');
+            $client->request('GET', '/ville/7?x='.$i);
+        }
+        $this->assertResponseStatusCodeSame(404);
+
+        $client->request('GET', '/?ville=a&x=1');
+
+        $this->assertResponseStatusCodeSame(429);
+    }
+
     public function testTheEmptyFormIsNotLimited(): void
     {
         $client = static::createClient();

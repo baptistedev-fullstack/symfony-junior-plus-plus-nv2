@@ -41,7 +41,8 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 }
 
 .skip { position: absolute; left: -999rem; background: var(--accent); color: var(--accent-ink); padding: .5rem 1rem; }
-.skip:focus { left: 0; top: 0; z-index: 10; }
+.skip:focus { left: 0; top: 0; z-index: 10; outline: 3px solid var(--ink); outline-offset: 2px; }
+main:focus { outline: none; }
 
 .search label { display: block; font-weight: 600; margin-bottom: .25rem; }
 .search-row { display: flex; gap: .5rem; flex-wrap: wrap; }

@@ -3,10 +3,9 @@
 {% block title %}Météo à {{ city.name }} - Météo comparée{% endblock %}
 
 {% block body %}
-    {% set place = [city.region, city.country]|filter(v => v is not empty)|join(', ') %}
     <p><a href="{{ path('app_home') }}">&larr; Nouvelle recherche</a></p>
     <h1>{{ city.name }}</h1>
-    {% if place is not empty %}<p class="place">{{ place }}</p>{% endif %}
+    {% if city.location is not empty %}<p class="place">{{ city.location }}</p>{% endif %}
 
     {% if not anyAnswer %}
         <p class="notice notice-error" role="alert">Aucune source ne répond pour le moment. Réessayez dans quelques minutes.</p>

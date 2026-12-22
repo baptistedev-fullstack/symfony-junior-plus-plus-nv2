@@ -48,14 +48,29 @@ final class CityPageTest extends WeatherWebTestCase
 
         $crawler = $client->request('GET', '/ville/935264');
 
-        // La Réunion est à UTC+4, sans heure d'été.
-        $local = $at->setTimezone(new \DateTimeZone('Indian/Reunion'))->format('G \h i');
+        // La Réunion est à UTC+4, sans heure d'été : calcul à la main, indépendant du fuseau du gabarit.
+        $local = sprintf('%d h %s', ((int) $at->format('G') + 4) % 24, $at->format('i'));
         self::assertSame(
             array_fill(0, 3, 'Relevé de '.$local.' (heure locale)'),
             $crawler->filter('.status')->each(static fn ($s): string => preg_replace('/\s+/', ' ', trim($s->text())) ?? ''),
         );
         // La page ne montre pas le pays absent : région seule.
         $this->assertSelectorTextSame('.place', 'Réunion');
+    }
+
+    public function testCityNameAndRegionFromTheGeocodingAreEscaped(): void
+    {
+        $this->geocodingGetReturns(self::cityRow(7, '<b>"Ville"</b>', '<i>"Région"</i>', 'Pays&Co', 'Europe/Paris'));
+        $this->sourcesAnswer(self::recentMinute(), 5.0, 6.0, 8.0);
+        $client = static::createClient();
+
+        $client->request('GET', '/ville/7');
+
+        $html = (string) $client->getResponse()->getContent();
+        self::assertStringNotContainsString('<b>', $html);
+        self::assertStringNotContainsString('<i>', $html);
+        self::assertStringContainsString('<title>Météo à &lt;b&gt;&quot;Ville&quot;&lt;/b&gt; - Météo comparée</title>', $html);
+        self::assertStringContainsString('&lt;i&gt;&quot;Région&quot;&lt;/i&gt;, Pays&amp;Co', $html);
     }
 
     public function testMissingHumidityAndWindAreSaid(): void
