@@ -38,6 +38,7 @@ Les enregistrements des tests ([tests/Weather/Source](../tests/Weather/Source/))
 
 - **Appels** : `GET https://geocoding-api.open-meteo.com/v1/search?name=…&count=5&language=fr` et `GET /v1/get?id=…&language=fr`, lus par [CityDirectory](../src/City/CityDirectory.php).
 - **Particularités vérifiées par les enregistrements** : un nom introuvable donne une réponse 200 **sans** clé `results` (et c'est aussi le cas d'un nom d'un seul caractère). Un identifiant inconnu donne une **400** « Location ID not found. », comme un identifiant plus grand qu'un entier 32 bits : le code les traduit en « ville inconnue », jamais en panne. Voir [la fiche 5](formations/05-cache-applicatif.md).
+- **Des lieux sans fuseau horaire** : pour certains pays et continents (relevé le 22/12/2026 : « Europe », « Canada », « États-Unis », « Russie »), la vraie API n'envoie pas la clé `timezone`. Sans fuseau, la page ne saurait pas afficher l'heure locale : [CityDirectory](../src/City/CityDirectory.php) **ignore** ce lieu dans une recherche (les autres résultats restent) et le traite comme inconnu (404) pour `/ville/{id}`. Il fait de même d'un fuseau vide ou inconnu de PHP. Une réponse autrement illisible reste une panne (503). Conséquence : « Canada » n'est pas proposé, ce qui convient à une recherche de ville.
 - **Licence et conditions** : celles d'Open-Meteo, ci-dessus.
 
 ## MET Norway
@@ -59,7 +60,7 @@ Les enregistrements des tests ([tests/Weather/Source](../tests/Weather/Source/))
 
 - **Site** : <https://wttr.in/>
 - **Appel du projet** : `GET /48.85,2.35?format=j1`, lu par [WttrSource](../src/Weather/Source/WttrSource.php).
-- **Format** : JSON, mais servi avec `content-type: text/plain; charset=utf-8` : [Payload::object()](../src/Weather/Source/Payload.php) lit le corps comme du JSON sans regarder le type. Dans `current_condition[0]`, `temp_C`, `humidity` et `windspeedKmph` sont des **chaînes** (« 7 », « 82 »), converties en nombres par [Payload](../src/Weather/Source/Payload.php) ; `observation_time` (« 11:29 PM ») est en UTC et **sans date** : si l'heure obtenue est dans le futur, c'est celle de la veille.
+- **Format** : JSON, mais servi avec `content-type: text/plain; charset=utf-8` : [Payload::object()](../src/Weather/Source/Payload.php) lit le corps comme du JSON sans regarder le type. Dans `current_condition[0]`, `temp_C`, `humidity` et `windspeedKmph` sont des **chaînes** (« 7 », « 82 »), converties en nombres par [Payload](../src/Weather/Source/Payload.php) ; `observation_time` (« 11:29 PM ») est en UTC et **sans date** : si l'heure obtenue est dans le futur, c'est celle de la veille. **Limite** : sans date, un relevé vieux de plus de 24 h paraît récent (« 11:29 PM » est lu comme l'heure d'hier ou d'aujourd'hui, jamais d'avant-hier), et la règle des 6 h ne peut pas le refuser.
 - **Unités** : `°C`, `%`, `km/h`.
 - **Licence** : le code de wttr.in est sous Apache 2.0. **Aucune licence n'est annoncée pour les données** ; le pied de page cite donc le service sans licence, avec un lien.
 - **Conditions** : aucune limite chiffrée n'est annoncée. Le projet recommande lui-même un intervalle raisonnable, et un autre point d'accès (`wttr.is`) pour les scripts. Le service est tenu par une seule personne, et plus fragile que les deux autres.

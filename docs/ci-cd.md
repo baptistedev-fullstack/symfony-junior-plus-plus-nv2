@@ -59,7 +59,7 @@ bash tests/verifier-pannes.sh
    4. une source qui renvoie du HTML au lieu du JSON ;
    5. trois sources muettes : une page en moins de 4 secondes ;
    6. trois sources en 500 après 1,8 seconde : moins de 4 secondes ;
-   7. Redis qui refuse la connexion, puis Redis arrêté : 200 partout, et la durée ;
+   7. Redis qui refuse la connexion, Redis figé (`docker compose pause`), puis Redis arrêté : 200 partout, chaque page en moins de 5 s, et la durée ; Redis figé avec des sources muettes : durée mesurée, sans borne ;
    8. Redis relancé : la 31e requête reçoit une 429.
 4. En cas d'échec, afficher les journaux (`docker compose logs`).
 5. **Toujours** arrêter les conteneurs, avec `down -v` sur les trois fichiers Compose (dont celui de `fake-sources`).
@@ -95,13 +95,13 @@ Une fois le dépôt publié et un premier `push` sur `main` réussi :
 docker pull ghcr.io/baptistedev-fullstack/symfony-junior-plus-plus-nv2:dev
 ```
 
-Le dépôt n'est pas encore publié au moment où ce guide est écrit : cette commande ne marchera qu'après. Le paquet GHCR est privé à sa création ; il faut le passer en public dans les réglages du paquet pour que `docker pull` marche sans connexion.
+Cette commande ne marche qu'après ce premier `push` réussi. Le paquet GHCR est privé à sa création ; il faut le passer en public dans les réglages du paquet pour que `docker pull` marche sans connexion.
 
 ### La limite : une image reconstruite, pas celle qui a été testée
 
-`publish` **reconstruit** l'image avec `docker build`, au lieu d'envoyer celle que le job `docker` vient de tester. Les deux sont construites à partir du même commit et de la même base (épinglée par digest), mais elles ne sont pas **la même image, octet pour octet** : un `composer install` fait entre-temps peut, par exemple, résoudre autrement une dépendance non verrouillée, et l'horodatage diffère.
+`publish` **reconstruit** l'image avec `docker build`, au lieu d'envoyer celle que le job `docker` vient de tester. Les deux sont construites à partir du même commit et de la même base (épinglée par digest), mais elles ne sont pas **la même image, octet pour octet** : `composer install` suit `composer.lock`, donc les paquets PHP sont les mêmes ; mais `install-php-extensions` installe, au moment de la construction, la version alors disponible de Composer et des extensions PHP (`intl`, `zip`, `pcov`), et l'horodatage des couches diffère.
 
-Envoyer l'image testée demanderait de la transmettre entre les jobs (un artefact) ou de l'envoyer d'abord sous une étiquette de test. Le projet ne le fait pas : c'est un choix de simplicité pour un niveau de formation, et une **limite connue**. Ce qui la rend supportable : `composer.lock` fixe les versions, et la base est épinglée par digest.
+Envoyer l'image testée demanderait de la transmettre entre les jobs (un artefact) ou de l'envoyer d'abord sous une étiquette de test. Le projet ne le fait pas : c'est un choix de simplicité pour un niveau de formation, et une **limite connue**. Ce qui la rend supportable : `composer.lock` fixe les paquets PHP, et la base est épinglée par digest.
 
 ## Lire un échec
 

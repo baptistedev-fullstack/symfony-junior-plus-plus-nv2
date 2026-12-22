@@ -7,7 +7,7 @@ Le but n'est pas la météo, mais **ce qu'il faut savoir quand une application d
 - **appeler** une API externe avec le client HTTP de Symfony, et le faire pour trois sources **en parallèle** ;
 - **borner** le temps d'attente, décider ce qui mérite une nouvelle tentative, et savoir combien de temps la page peut durer au pire ;
 - **garder en cache** les réponses (cache HTTP, puis cache applicatif dans Redis) sans garder une erreur par mégarde ;
-- **répondre quand même** quand une source tombe, ou quand Redis tombe : un dernier relevé, jamais une page d'erreur ;
+- **répondre quand même** quand une source tombe, ou quand Redis tombe : un dernier relevé, pas une page d'erreur (sauf si le géocodage d'une ville absente du cache est en panne : une 503 avec un message) ;
 - **limiter** les requêtes de chaque visiteur ;
 - **tester sans internet**, avec des réponses enregistrées une fois pour toutes.
 
@@ -24,6 +24,8 @@ Le projet n'a ni base de données, ni compte, ni JavaScript. Ce dépôt se lit :
 ## Démarrage avec Docker
 
 ```bash
+git clone https://github.com/baptistedev-fullstack/symfony-junior-plus-plus-nv2.git
+cd symfony-junior-plus-plus-nv2
 docker compose up -d --build --wait
 ```
 
@@ -122,7 +124,7 @@ Un script essaie de **vraies pannes** sur l'application démarrée avec Docker :
 bash tests/verifier-pannes.sh
 ```
 
-Il lance la même image **en production**, sur le port 8081, face à de faux serveurs de sources (aucun appel à internet) : une source en erreur, une réponse illisible, trois sources muettes, Redis coupé, puis la limite de requêtes. Il dure environ 45 secondes et vide les caches Redis du projet. Voir [la CI](docs/ci-cd.md#le-job-docker).
+Il lance la même image **en production**, sur le port 8081, face à de faux serveurs de sources (aucun appel à internet) : une source en erreur, une réponse illisible, trois sources muettes, Redis refusé, figé (`docker compose pause`) puis coupé, puis la limite de requêtes. Il dure environ une minute et vide les caches Redis du projet. Voir [la CI](docs/ci-cd.md#le-job-docker).
 
 ## Limites connues
 
@@ -135,7 +137,15 @@ Elles sont assumées à ce niveau. Chacune renvoie à l'endroit où elle est exp
 - **Redis coupé, plus aucune limite.** Le compteur est dans Redis : sans lui, chaque requête repart de zéro. C'est un choix (la page répond) et non un oubli. Voir [la fiche 7](docs/formations/07-limiter-les-requetes.md#redis-coupé-plus-aucune-limite).
 - **`lock_factory: null` est sans effet aujourd'hui** : `symfony/lock` n'est pas installé. La ligne protège le jour où quelqu'un l'ajoute. Voir [la fiche 7](docs/formations/07-limiter-les-requetes.md#lock_factory-null-ce-que-la-ligne-fait-vraiment).
 
+**Les pannes :**
+
+- **Redis muet et sources lentes ensemble dépassent 4 s.** Chaque accès à un Redis figé perd jusqu'à 0,1 s (délai posé dans `config/services.yaml`) : mesuré, une page de ville met 3,8 s avec des sources saines, 4,6 s si les trois sources répondent 500 après 1,8 s. Voir [la fiche 6](docs/formations/06-reponse-degradee.md#redis-muet-pas-seulement-coupé).
+- **Le géocodage en panne donne une 503 avec un message** pour une ville absente du cache (recherche ou page de ville), jamais une 500. Voir [la fiche 6](docs/formations/06-reponse-degradee.md#la-ville-ne-se-trouve-pas).
+
 **Les données :**
+
+- **Un lieu sans fuseau horaire n'est pas proposé.** La vraie API n'en donne pas à certains pays et continents (« Europe », « Canada ») : ils sont ignorés dans la recherche, et leur page répond 404. Voir [docs/sources.md](docs/sources.md#le-géocodage-dopen-meteo).
+- **Un relevé wttr.in de plus de 24 h paraît récent** : l'heure arrive sans date. Voir [docs/sources.md](docs/sources.md#wttrin).
 
 - **MET Norway donne une prévision pour l'heure, pas une mesure.** Les deux autres sources donnent une observation. L'écart entre les trois compare donc des choses un peu différentes. Voir [docs/sources.md](docs/sources.md#met-norway).
 - **Les conditions gratuites d'Open-Meteo excluent un usage commercial.** Ce projet est un support de formation. Voir [docs/sources.md](docs/sources.md#open-meteo).

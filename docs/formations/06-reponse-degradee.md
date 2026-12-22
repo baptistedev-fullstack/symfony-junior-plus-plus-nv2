@@ -87,6 +87,16 @@ if (SourceStatus::Fresh === $result->status && null !== $result->reading) { ... 
 
 Redis coupé et une source en panne en même temps : le dernier relevé est perdu aussi. La source est alors « Indisponible ». C'est un cas de panne double, et la page répond encore.
 
+### Redis muet, pas seulement coupé
+
+Un Redis **arrêté** ou qui **refuse** la connexion échoue tout de suite : la page répond. Un Redis **muet** est bien pire : un réseau qui perd les paquets, un processus figé, un conteneur en pause. La connexion est acceptée (ou attend), puis plus rien ne vient. Sans réglage, Symfony attend **30 s** la connexion et **sans limite** chaque lecture (`RedisTrait::$defaultConnectionOptions` : `timeout` 30, `read_timeout` 0). Une page fait une trentaine d'accès à Redis : mesuré sur l'image en prod avec `docker pause`, une page de ville n'a pas répondu en 60 s, jusqu'à l'erreur `MaxExecutionTimeError` et au redémarrage du worker.
+
+La correction : [config/services.yaml](../../config/services.yaml) construit la connexion (`app.redis`) avec `RedisAdapter::createConnection()` et deux options, `timeout: 0.1` et `read_timeout: 0.1`, que `RedisTrait` passe à Predis sous les noms `timeout` et `read_write_timeout` ; [cache.yaml](../../config/packages/cache.yaml) en fait le `default_redis_provider`. Les délais sont **dans la configuration**, pas dans `REDIS_URL` : Compose et la Symfony CLI fournissent chacun leur propre `REDIS_URL`, sans délai. [tests/Cache/RedisTimeoutTest.php](../../tests/Cache/RedisTimeoutTest.php) prouve que les deux délais s'appliquent, y compris sous une autre `REDIS_URL`.
+
+Mesuré avec `docker compose pause redis` (étape 7b de `tests/verifier-pannes.sh`), sources saines : `/` 0,002 s, une recherche 0,5 s, une page de ville 3,8 s. Chaque accès perd jusqu'à 0,1 s ; la page de ville en fait environ 35. Sans les délais, la même étape échoue (aucune réponse en 30 s).
+
+**La limite : Redis muet et sources lentes ensemble.** Les attentes s'additionnent, et la promesse « moins de 4 s » ne tient plus. Mesuré : Redis figé et les trois sources en 500 après 1,8 s, une page de ville met **4,6 s** ; avec les trois sources muettes (`slow`), 3,5 s. Le code ne cesse pas d'appeler Redis après le premier échec : un « disjoncteur » le ferait, mais il ajouterait de l'état à retenir, et le projet s'en passe. Un Redis distant très lent serait aussi vu comme absent (délai de 0,1 s).
+
 ### La ville ne se trouve pas
 
 Si le géocodage tombe pendant l'affichage d'une page de ville non gardée en cache, il n'y a pas de ville à afficher : la page répond **503** avec un message en français (`weather/unavailable.html.twig`), jamais une 500. Une panne n'est pas gardée en cache : [testGeocodingOutageOnACityIs503NotA500](../../tests/Controller/CityPageTest.php).

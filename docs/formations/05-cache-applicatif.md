@@ -58,7 +58,7 @@ Un **pool** est un espace de cache nommé, avec ses propres clés. Trois pools s
 - **Les adaptateurs** disent comment ranger. `cache.adapter.redis` garde des paires clé-valeur. `cache.adapter.redis_tag_aware` ajoute les **étiquettes** : à chaque entrée, on peut accrocher des mots-clés, et invalider d'un coup toutes les entrées qui portent l'un d'eux. Il range pour cela la relation étiquette → clés dans un Set Redis (`php bin/console debug:container weather.http` le dit : « Stores tag id <> cache id relationship as a Redis Set »).
 - **`tags: true`** est obligatoire pour un pool que l'on veut injecter comme `TagAwareCacheInterface`.
 - `weather.last` n'a pas d'étiquette : on ne jette jamais un dernier relevé par mot-clé.
-- `default_redis_provider: '%env(REDIS_URL)%'` dit où est Redis. La clé racine est `cache:` : depuis Symfony 8.2, le composant Cache a son propre bundle (`CacheBundle`, CHANGELOG de `symfony/cache` 8.2).
+- `default_redis_provider: app.redis` dit où est Redis : le service `app.redis` de [services.yaml](../../config/services.yaml), construit à partir de `REDIS_URL` avec un délai de connexion et un délai de lecture de **0,1 s** (voir [la fiche 6](06-reponse-degradee.md#redis-muet-pas-seulement-coupé)). La clé racine est `cache:` : depuis Symfony 8.2, le composant Cache a son propre bundle (`CacheBundle`, CHANGELOG de `symfony/cache` 8.2).
 - **`predis/predis`** : si `redis` (l'extension) manque, Symfony utilise Predis tout seul, d'après l'adresse `redis://…`. Rien à configurer d'autre.
 
 ### Une clé, des étiquettes, une durée
@@ -96,7 +96,7 @@ La règle du projet : **un cache en panne ne casse jamais une page.** Avec Redis
 [warning] Failed to save key "city.2988507" of type array: …
 ```
 
-L'adaptateur traite alors la lecture comme une absence, et l'écriture comme perdue : la fonction de `get()` est appelée, l'API est interrogée, et la page répond. Chaque visite coûte un appel, mais elle répond. Le script `tests/verifier-pannes.sh` le prouve sur l'image de production (étape 7), avec Redis qui **refuse** la connexion puis Redis **arrêté**. Le limiteur de requêtes se comporte autrement : voir [la fiche 7](07-limiter-les-requetes.md#redis-coupé-plus-aucune-limite).
+L'adaptateur traite alors la lecture comme une absence, et l'écriture comme perdue : la fonction de `get()` est appelée, l'API est interrogée, et la page répond. Chaque visite coûte un appel, mais elle répond. Le script `tests/verifier-pannes.sh` le prouve sur l'image de production (étape 7), avec Redis qui **refuse** la connexion, Redis **figé** (`docker compose pause`) puis Redis **arrêté**. Le limiteur de requêtes se comporte autrement : voir [la fiche 7](07-limiter-les-requetes.md#redis-coupé-plus-aucune-limite).
 
 ### En test, des caches en mémoire
 

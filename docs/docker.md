@@ -85,6 +85,7 @@ docker compose up -d --build -V --wait
 [.env](../.env) donne `REDIS_URL=redis://127.0.0.1:6390`. **Rien n'écoute sur ce port**, volontairement : sans Docker, Redis est absent, et les caches se comportent comme vides ([fiche 5](formations/05-cache-applicatif.md)) au lieu de viser par hasard le Redis d'un autre projet.
 
 - **Dans le conteneur**, [compose.yaml](../compose.yaml) définit `REDIS_URL: redis://redis:6379` : l'adresse du service `redis` sur le réseau Compose, qui l'emporte sur `.env`.
+- **Les délais de Redis ne viennent pas de l'adresse** : `REDIS_URL` ne donne que l'hôte et le port. Le délai de connexion et le délai de lecture (0,1 s chacun) sont posés par le service `app.redis` de [services.yaml](../config/services.yaml), donc ils valent pour les trois adresses ci-dessus. Voir [la fiche 6](formations/06-reponse-degradee.md#redis-muet-pas-seulement-coupé).
 - **Avec la Symfony CLI** (`symfony serve` sur votre machine, Redis dans Docker), la CLI lit les conteneurs lancés par Compose et fournit le vrai `REDIS_URL`, avec le port aléatoire du moment : `symfony var:export` l'affiche. Utilisez-la pour lancer les commandes (`symfony console …`, `symfony php bin/phpunit`).
 - Le port 6390 est sous la plage des ports que le système attribue au hasard (32768 à 60999 sous Linux, 49152 à 65535 sous macOS, relevées sur ces systèmes), où Docker publie ses ports aléatoires, pour qu'une collision soit très improbable. Si un autre programme l'utilise chez vous, changez-le dans `.env.local`.
 
@@ -97,7 +98,7 @@ ghcr.io/baptistedev-fullstack/symfony-junior-plus-plus-nv2:dev
 ghcr.io/baptistedev-fullstack/symfony-junior-plus-plus-nv2:sha-<7 premiers caractères du commit>
 ```
 
-L'étiquette `dev` désigne la plus récente, `sha-…` un commit précis. Il n'y a **pas** d'étiquette `latest` : ce mot suggère une image prête à l'emploi, ce qu'elle n'est pas. Le dépôt n'est pas encore publié : ces adresses ne répondront qu'après le premier `push` sur `main`.
+L'étiquette `dev` désigne la plus récente, `sha-…` un commit précis. Il n'y a **pas** d'étiquette `latest` : ce mot suggère une image prête à l'emploi, ce qu'elle n'est pas. Ces adresses ne répondent qu'une fois le premier `push` sur `main` réussi, et le paquet passé en public (voir [ci-cd.md](ci-cd.md#le-job-publish)).
 
 ## Une image de formation, pas de production
 
