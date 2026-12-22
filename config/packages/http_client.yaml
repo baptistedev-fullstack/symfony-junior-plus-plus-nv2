@@ -15,20 +15,11 @@ framework:
                 base_uri: '%env(OPEN_METEO_BASE_URI)%'
                 caching:
                     cache_pool: weather.http
-                retry_failed:
-                    max_retries: 1
-                    delay: 200
             metno.client:
                 base_uri: '%env(METNO_BASE_URI)%'
                 caching:
                     cache_pool: weather.http
-                retry_failed:
-                    max_retries: 1
-                    delay: 200
             wttr.client:
                 base_uri: '%env(WTTR_BASE_URI)%'
                 caching:
                     cache_pool: weather.http
-                retry_failed:
-                    max_retries: 1
-                    delay: 200

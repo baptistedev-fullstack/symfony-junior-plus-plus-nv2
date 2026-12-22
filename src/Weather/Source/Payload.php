@@ -30,6 +30,16 @@ final class Payload
     }
 
     /**
+     * L'option « max_duration » d'une requête, ou rien : sans valeur, la configuration du client s'applique.
+     *
+     * @return array{max_duration?: float}
+     */
+    public static function maxDuration(?float $seconds): array
+    {
+        return null === $seconds ? [] : ['max_duration' => $seconds];
+    }
+
+    /**
      * Un nombre, écrit en JSON ou en chaîne numérique (wttr.in) ; null pour tout le reste, y compris INF.
      */
     public static function number(mixed $value): ?float

@@ -20,8 +20,10 @@ interface WeatherSource
     /**
      * Lance l'appel sans lire la réponse, pour que plusieurs sources répondent en parallèle.
      * La réponse porte l'étiquette de cache « weather-{clé}-{id de la ville} ».
+     *
+     * @param float|null $maxDuration durée maximale de l'appel en secondes ; null garde celle de la configuration
      */
-    public function request(City $city): ResponseInterface;
+    public function request(City $city, ?float $maxDuration = null): ResponseInterface;
 
     /**
      * @throws UnreadableResponse seule exception de cette méthode, quel que soit le corps

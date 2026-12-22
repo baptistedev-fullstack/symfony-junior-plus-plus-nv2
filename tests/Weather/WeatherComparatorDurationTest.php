@@ -4,18 +4,19 @@ namespace App\Tests\Weather;
 
 use App\City\City;
 use App\Tests\Support\FakeSourceServers;
+use App\Weather\Comparison;
 use App\Weather\SourceStatus;
 use App\Weather\WeatherComparator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * La durée de compare() sur de vrais serveurs locaux (php -S) et le vrai client HTTP : aucun appel internet.
- * Les nouvelles tentatives du client ne se font que lorsqu'on lit une réponse : sans échéance commune, elles s'additionnent.
+ * La durée de compare() et le nombre d'appels, sur de vrais serveurs locaux (php -S) et le vrai client HTTP : aucun appel internet.
  */
 final class WeatherComparatorDurationTest extends KernelTestCase
 {
     private const float LIMIT_SECONDS = 4.0;
+    private const array SOURCES = ['open-meteo', 'met-norway', 'wttr'];
 
     private FakeSourceServers $servers;
 
@@ -34,33 +35,41 @@ final class WeatherComparatorDurationTest extends KernelTestCase
     }
 
     /**
-     * @param array{open-meteo: string, met-norway: string, wttr: string} $modes
+     * Les trois sources en difficulté : jamais plus de 4 s, et le nombre d'appels attendu par source.
      */
     #[DataProvider('hardCases')]
-    public function testEveryFailureAnswersInUnderFourSeconds(array $modes): void
+    public function testEveryFailureAnswersInUnderFourSeconds(string $mode, int $calls): void
     {
-        $this->servers->start($modes);
+        $this->servers->start(array_fill_keys(self::SOURCES, $mode));
+        $cpuBefore = $this->cpuSeconds();
 
         [$comparison, $seconds] = $this->compare();
 
         self::assertLessThan(self::LIMIT_SECONDS, $seconds, sprintf('compare() a pris %.2f s.', $seconds));
+        self::assertLessThan(0.5, $this->cpuSeconds() - $cpuBefore, 'L\'attente ne doit pas occuper le processeur.');
         foreach ($comparison->results as $result) {
             self::assertSame(SourceStatus::Unavailable, $result->status);
+        }
+        foreach (self::SOURCES as $source) {
+            self::assertSame($calls, $this->servers->requestCount($source), $source);
         }
     }
 
     /**
-     * @return iterable<string, array{array{open-meteo: string, met-norway: string, wttr: string}}>
+     * @return iterable<string, array{string, int}> le comportement des serveurs, et le nombre d'appels reçus par chacun
      */
     public static function hardCases(): iterable
     {
-        yield 'trois sources muettes' => [['open-meteo' => 'silent', 'met-norway' => 'silent', 'wttr' => 'silent']];
-        yield '500 après 1,8 s' => [['open-meteo' => 'slow500', 'met-norway' => 'slow500', 'wttr' => 'slow500']];
-        yield '500, puis muettes à la nouvelle tentative' => [['open-meteo' => 'slow500-then-silent', 'met-norway' => 'slow500-then-silent', 'wttr' => 'slow500-then-silent']];
-        yield '429 avec Retry-After: 8' => [['open-meteo' => 'retry-after', 'met-norway' => 'retry-after', 'wttr' => 'retry-after']];
+        yield 'trois sources muettes : un appel, la durée de la panne dépasse déjà 1,5 s' => ['silent', 1];
+        yield '500 après 1,8 s : pas de seconde vague' => ['slow500', 1];
+        yield '500 rapide puis muettes : une seule nouvelle tentative' => ['fast500-then-silent', 2];
+        yield '429 avec Retry-After: 8 : jamais relancée' => ['retry-after', 1];
+        yield 'goutte-à-goutte : un octet toutes les 100 ms, sans fin' => ['drip', 1];
     }
 
     /**
+     * Une seule source touchée, à des rangs différents : les deux autres restent fraîches.
+     *
      * @param array{open-meteo: string, met-norway: string, wttr: string} $modes
      * @param list<SourceStatus>                                          $expected
      */
@@ -84,26 +93,44 @@ final class WeatherComparatorDurationTest extends KernelTestCase
         $fresh = SourceStatus::Fresh;
         $down = SourceStatus::Unavailable;
 
-        yield 'la première est en 429' => [['open-meteo' => 'retry-after', 'met-norway' => 'ok', 'wttr' => 'ok'], [$down, $fresh, $fresh]];
-        yield 'la deuxième est muette' => [['open-meteo' => 'ok', 'met-norway' => 'silent', 'wttr' => 'ok'], [$fresh, $down, $fresh]];
+        yield 'la première est muette' => [['open-meteo' => 'silent', 'met-norway' => 'ok', 'wttr' => 'ok'], [$down, $fresh, $fresh]];
+        yield 'la deuxième est au goutte-à-goutte' => [['open-meteo' => 'ok', 'met-norway' => 'drip', 'wttr' => 'ok'], [$fresh, $down, $fresh]];
         yield 'la dernière est en 500 lent' => [['open-meteo' => 'ok', 'met-norway' => 'ok', 'wttr' => 'slow500'], [$fresh, $fresh, $down]];
-        yield 'la première est muette, la dernière en 500 lent' => [['open-meteo' => 'silent', 'met-norway' => 'ok', 'wttr' => 'slow500-then-silent'], [$down, $fresh, $down]];
     }
 
-    public function testWaitingDoesNotBurnTheProcessor(): void
+    public function testAFastServerErrorThenASuccessIsFreshAfterExactlyTwoCalls(): void
     {
-        $this->servers->start(['open-meteo' => 'silent', 'met-norway' => 'silent', 'wttr' => 'silent']);
+        $this->servers->start(array_fill_keys(self::SOURCES, 'fast500-then-ok'));
 
-        $cpuBefore = $this->cpuSeconds();
-        [, $seconds] = $this->compare();
-        $cpu = $this->cpuSeconds() - $cpuBefore;
+        [$comparison, $seconds] = $this->compare();
 
-        self::assertGreaterThan(1.0, $seconds, 'Le test doit vraiment attendre.');
-        self::assertLessThan(0.5, $cpu, sprintf('%.2f s de processeur pour %.2f s d\'attente.', $cpu, $seconds));
+        self::assertLessThan(self::LIMIT_SECONDS, $seconds);
+        foreach ($comparison->results as $result) {
+            self::assertSame(SourceStatus::Fresh, $result->status);
+        }
+        foreach (self::SOURCES as $source) {
+            self::assertSame(2, $this->servers->requestCount($source), $source);
+        }
+    }
+
+    public function testABigBodyWithPausesIsStillCached(): void
+    {
+        // Plus de 40 Ko en blocs avec des pauses de 100 ms, et 30 min de cache : le second compare() ne rappelle personne.
+        $this->servers->start(array_fill_keys(self::SOURCES, 'big-chunks'));
+
+        $this->compare();
+        [$comparison] = $this->compare();
+
+        foreach ($comparison->results as $result) {
+            self::assertSame(SourceStatus::Fresh, $result->status);
+        }
+        foreach (self::SOURCES as $source) {
+            self::assertSame(1, $this->servers->requestCount($source), $source);
+        }
     }
 
     /**
-     * @return array{\App\Weather\Comparison, float}
+     * @return array{Comparison, float}
      */
     private function compare(): array
     {

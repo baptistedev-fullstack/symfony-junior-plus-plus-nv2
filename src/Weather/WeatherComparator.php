@@ -6,30 +6,29 @@ use App\City\City;
 use App\Weather\Source\WeatherSource;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\HttpClient\Response\AsyncResponse;
-use Symfony\Component\HttpClient\RetryableHttpClient;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Interroge les sources en parallèle et remplace une source en panne par son dernier relevé valable.
+ *
+ * Deux vagues. La première lance les trois requêtes, puis les lit dans l'ordre : « max_duration » court depuis le départ de
+ * chacune et borne donc l'ensemble. La seconde, seulement si la première a été rapide, relance une fois, toutes en parallèle,
+ * les sources tombées en 5xx ou en erreur de transport.
  */
-final class WeatherComparator
+final readonly class WeatherComparator
 {
-    /**
-     * Échéance commune, depuis le départ des requêtes : la page doit répondre en moins de 4 s.
-     * Le client HTTP ne relance une requête (500, 429 et son « Retry-After ») que lorsqu'on lit sa réponse :
-     * lues l'une après l'autre, les nouvelles tentatives s'additionneraient bien au-delà de « max_duration ».
-     */
-    private const float DEADLINE_SECONDS = 3.5;
+    /** Durée totale visée : la page répond en moins de 4 s. */
+    private const float TOTAL_SECONDS = 3.5;
 
-    /** Durée d'écoute d'une réponse à chaque tour : les trois sont écoutées à tour de rôle, sans boucle active. */
-    private const float LISTEN_SECONDS = 0.05;
+    /** La seconde vague n'a lieu que si la première a pris moins que cela. */
+    private const float RETRY_WINDOW_SECONDS = 1.5;
 
-    private ?RetryableHttpClient $streamer = null;
+    /** Pause unique avant la seconde vague, en microsecondes. */
+    private const int RETRY_PAUSE_MICROSECONDS = 200_000;
 
     /**
      * @param list<WeatherSource> $sources dans l'ordre d'affichage (voir config/services.yaml)
@@ -45,77 +44,107 @@ final class WeatherComparator
 
     /**
      * Ne lance jamais d'exception à cause d'une source : une panne devient un relevé ancien ou « indisponible ».
-     * Une source qui n'a pas fini à l'échéance commune est annulée et comptée en panne ; les autres ne l'attendent pas.
-     * Une LogicException (le garde-fou réseau des tests, une erreur de programmation) passe, lui, au travers.
+     * Une LogicException (le garde-fou réseau des tests, une erreur de programmation) passe, elle, au travers.
      */
     public function compare(City $city): Comparison
     {
-        /** @var array<int, ResponseInterface|ExceptionInterface> $started la réponse de chaque source, ou l'exception de son départ */
-        $started = [];
+        /** @var list<ResponseInterface> $responses */
+        $responses = [];
         try {
             $startedAt = hrtime(true);
-            // Toutes les requêtes partent avant la première lecture.
-            foreach ($this->sources as $index => $source) {
-                try {
-                    $started[$index] = $source->request($city);
-                } catch (ExceptionInterface $e) {
-                    $started[$index] = $e;
-                }
-            }
+            $outcomes = $this->wave($this->sources, $city, null, $responses);
 
-            $this->await($started, $startedAt);
+            $retry = array_filter($outcomes, static fn ($o) => $o instanceof SourceFailure && $o->retryable);
+            if ([] !== $retry && self::elapsed($startedAt) < self::RETRY_WINDOW_SECONDS) {
+                usleep(self::RETRY_PAUSE_MICROSECONDS);
+                $again = $this->wave(array_intersect_key($this->sources, $retry), $city, self::TOTAL_SECONDS - self::elapsed($startedAt), $responses);
+                $outcomes = $again + $outcomes;
+            }
 
             $results = [];
             foreach ($this->sources as $index => $source) {
-                $results[] = $this->resultOf($source, $city, $started[$index]);
+                $results[] = $this->resultOf($source, $city, $outcomes[$index]);
             }
 
             return new Comparison($results);
         } finally {
             // Une réponse laissée sans lecture (une autre source a levé une exception) ne doit pas échouer plus tard, à sa destruction.
-            foreach ($started as $response) {
-                if ($response instanceof ResponseInterface) {
-                    $response->cancel();
-                }
+            foreach ($responses as $response) {
+                $response->cancel();
             }
         }
     }
 
-    private function resultOf(WeatherSource $source, City $city, ResponseInterface|ExceptionInterface $started): SourceResult
+    /**
+     * Lance les requêtes des sources données, puis lit leurs réponses dans l'ordre.
+     *
+     * @param array<int, WeatherSource> $sources
+     * @param list<ResponseInterface>   $responses toutes les réponses lancées, à annuler à la fin
+     *
+     * @return array<int, Reading|SourceFailure>
+     */
+    private function wave(array $sources, City $city, ?float $maxDuration, array &$responses): array
+    {
+        $started = [];
+        foreach ($sources as $index => $source) {
+            try {
+                $started[$index] = $source->request($city, $maxDuration);
+                $responses[] = $started[$index];
+            } catch (ExceptionInterface $e) {
+                $started[$index] = new SourceFailure($e::class, $e instanceof TransportExceptionInterface);
+            }
+        }
+
+        $outcomes = [];
+        foreach ($sources as $index => $source) {
+            $outcomes[$index] = $started[$index] instanceof SourceFailure ? $started[$index] : $this->read($source, $city, $started[$index]);
+        }
+
+        return $outcomes;
+    }
+
+    private function read(WeatherSource $source, City $city, ResponseInterface $response): Reading|SourceFailure
     {
         $key = $source->getKey();
 
-        if ($started instanceof ResponseInterface && true === $started->getInfo('canceled')) {
-            $reason = 'échéance dépassée';
-        } elseif ($started instanceof ResponseInterface) {
-            try {
-                // Lu avec getContent() : un code d'erreur lève ici, et ne reste pas à signaler à la destruction de la réponse.
-                $reading = $source->parse($started->getContent());
-                if ($this->lastReadings->isTooOld($reading)) {
-                    throw new UnreadableResponse('Le relevé a plus de 6 h.');
-                }
-                $this->lastReadings->save($key, $city, $reading);
-
-                return new SourceResult($source->getLabel(), SourceStatus::Fresh, $reading);
-            } catch (HttpExceptionInterface $e) {
-                // Une erreur 4xx/5xx qui porte « Expires » ou « max-age » peut avoir été gardée : la source rétablie serait ignorée.
-                $this->forget($key, $city);
-                $reason = 'HTTP '.$e->getResponse()->getStatusCode();
-            } catch (UnreadableResponse $e) {
-                // Un 200 illisible a été gardé lui aussi.
-                $this->forget($key, $city);
-                $reason = $e->getMessage();
-            } catch (ExceptionInterface $e) {
-                $reason = $e::class;
+        try {
+            // Lu avec getContent() : un code d'erreur lève ici, et ne reste pas à signaler à la destruction de la réponse.
+            $reading = $source->parse($response->getContent());
+            if ($this->lastReadings->isTooOld($reading)) {
+                throw new UnreadableResponse('Le relevé a plus de 6 h.');
             }
-        } else {
-            $reason = $started::class;
+            $this->lastReadings->save($key, $city, $reading);
+
+            return $reading;
+        } catch (HttpExceptionInterface $e) {
+            // Une erreur qui porte « Expires » ou « max-age » pourrait être gardée : la source rétablie serait ignorée,
+            // y compris par la seconde vague.
+            $this->forget($key, $city);
+            $status = $e->getResponse()->getStatusCode();
+
+            return new SourceFailure('HTTP '.$status, $status >= 500);
+        } catch (UnreadableResponse $e) {
+            // Un 200 illisible a été gardé lui aussi.
+            $this->forget($key, $city);
+
+            return new SourceFailure($e->getMessage(), false);
+        } catch (TransportExceptionInterface $e) {
+            return new SourceFailure($e::class, true);
+        } catch (ExceptionInterface $e) {
+            return new SourceFailure($e::class, false);
+        }
+    }
+
+    private function resultOf(WeatherSource $source, City $city, Reading|SourceFailure $outcome): SourceResult
+    {
+        if ($outcome instanceof Reading) {
+            return new SourceResult($source->getLabel(), SourceStatus::Fresh, $outcome);
         }
 
         // Ni coordonnées ni URL dans le journal : le message d'une exception du client HTTP les contient.
-        $this->logger->warning('Source météo en panne : {source} ({reason})', ['source' => $key, 'reason' => $reason]);
+        $this->logger->warning('Source météo en panne : {source} ({reason})', ['source' => $source->getKey(), 'reason' => $outcome->reason]);
 
-        $last = $this->lastReadings->find($key, $city);
+        $last = $this->lastReadings->find($source->getKey(), $city);
 
         return null === $last
             ? new SourceResult($source->getLabel(), SourceStatus::Unavailable, null)
@@ -133,48 +162,8 @@ final class WeatherComparator
         }
     }
 
-    /**
-     * Écoute les réponses à tour de rôle jusqu'à ce qu'elles soient toutes finies ou que l'échéance passe,
-     * puis annule celles qui ne sont pas arrivées. Une réponse finie, en succès comme en erreur, se lit ensuite sans attendre.
-     *
-     * @param array<int, ResponseInterface|ExceptionInterface> $started
-     */
-    private function await(array $started, int $startedAt): void
+    private static function elapsed(int $startedAt): float
     {
-        // Une réponse qui n'est pas asynchrone (un relevé resservi par le cache HTTP) est déjà complète : rien à attendre.
-        $pending = array_filter($started, static fn ($r) => $r instanceof AsyncResponse);
-        $deadline = $startedAt + (int) (self::DEADLINE_SECONDS * 1e9);
-
-        while ([] !== $pending && hrtime(true) < $deadline) {
-            foreach ($pending as $index => $response) {
-                try {
-                    // Un seul client à la fois : AsyncResponse::stream() refuse de mélanger les clients de plusieurs sources.
-                    foreach ($this->streamer()->stream($response, self::LISTEN_SECONDS) as $chunk) {
-                        if ($chunk->isTimeout()) {
-                            break;
-                        }
-                        if ($chunk->isLast() || hrtime(true) >= $deadline) {
-                            unset($pending[$index]);
-                            break;
-                        }
-                    }
-                } catch (ExceptionInterface) {
-                    // Terminée en erreur de transport : la lecture la signalera.
-                    unset($pending[$index]);
-                }
-            }
-        }
-
-        foreach ($pending as $response) {
-            $response->cancel();
-        }
-    }
-
-    /**
-     * AsyncResponse::stream() est statique et lit le client de chaque réponse : le client qui l'appelle n'est qu'un passe-plat.
-     */
-    private function streamer(): RetryableHttpClient
-    {
-        return $this->streamer ??= new RetryableHttpClient(new MockHttpClient());
+        return (hrtime(true) - $startedAt) / 1e9;
     }
 }

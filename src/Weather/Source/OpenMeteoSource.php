@@ -31,7 +31,7 @@ final readonly class OpenMeteoSource implements WeatherSource
         return 'Open-Meteo';
     }
 
-    public function request(City $city): ResponseInterface
+    public function request(City $city, ?float $maxDuration = null): ResponseInterface
     {
         $url = sprintf(
             '/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,relative_humidity_2m,wind_speed_10m&wind_speed_unit=kmh',
@@ -40,7 +40,7 @@ final readonly class OpenMeteoSource implements WeatherSource
         );
         $tag = CacheTag::for($this->getKey(), $city);
 
-        return $this->client->request('GET', $url, ['extra' => ['cache_policy' => static function (CachePolicy $policy, int $statusCode) use ($tag): void {
+        return $this->client->request('GET', $url, Payload::maxDuration($maxDuration) + ['extra' => ['cache_policy' => static function (CachePolicy $policy, int $statusCode) use ($tag): void {
             $policy->tag($tag);
             // Open-Meteo n'envoie aucun en-tête de cache. expiresAfter() force le cache quel que soit le code :
             // une erreur serait resservie une fois la source rétablie. Seul un 200 est gardé.

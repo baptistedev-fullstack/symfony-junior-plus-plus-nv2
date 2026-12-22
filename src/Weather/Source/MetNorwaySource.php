@@ -34,7 +34,7 @@ final readonly class MetNorwaySource implements WeatherSource
         return 'MET Norway';
     }
 
-    public function request(City $city): ResponseInterface
+    public function request(City $city, ?float $maxDuration = null): ResponseInterface
     {
         $url = sprintf(
             '/weatherapi/locationforecast/2.0/compact?lat=%s&lon=%s',
@@ -44,7 +44,7 @@ final readonly class MetNorwaySource implements WeatherSource
         $tag = CacheTag::for($this->getKey(), $city);
 
         // La durée de garde vient des en-têtes Expires et Last-Modified de MET Norway : on pose seulement l'étiquette.
-        return $this->client->request('GET', $url, ['extra' => ['cache_policy' => static function (CachePolicy $policy) use ($tag): void {
+        return $this->client->request('GET', $url, Payload::maxDuration($maxDuration) + ['extra' => ['cache_policy' => static function (CachePolicy $policy) use ($tag): void {
             $policy->tag($tag);
         }]]);
     }

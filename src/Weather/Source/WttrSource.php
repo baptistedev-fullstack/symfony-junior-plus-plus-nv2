@@ -33,7 +33,7 @@ final readonly class WttrSource implements WeatherSource
         return 'wttr.in';
     }
 
-    public function request(City $city): ResponseInterface
+    public function request(City $city, ?float $maxDuration = null): ResponseInterface
     {
         $url = sprintf(
             '/%s,%s?format=j1',
@@ -43,7 +43,7 @@ final readonly class WttrSource implements WeatherSource
         $tag = CacheTag::for($this->getKey(), $city);
 
         // La durée de garde vient de l'en-tête Cache-Control de wttr.in : on pose seulement l'étiquette.
-        return $this->client->request('GET', $url, ['extra' => ['cache_policy' => static function (CachePolicy $policy) use ($tag): void {
+        return $this->client->request('GET', $url, Payload::maxDuration($maxDuration) + ['extra' => ['cache_policy' => static function (CachePolicy $policy) use ($tag): void {
             $policy->tag($tag);
         }]]);
     }

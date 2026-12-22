@@ -256,7 +256,7 @@ final class WeatherComparatorTest extends KernelTestCase
      * @param callable(): MockResponse $failure
      */
     #[DataProvider('answeredFailures')]
-    public function testAnAnsweredFailureInvalidatesTheHttpCacheTag(callable $failure, bool $answered): void
+    public function testAnAnsweredFailureInvalidatesTheHttpCacheTag(callable $failure, int $invalidations): void
     {
         $this->answerAll(5.0, 6.0, 8.0);
         $this->cutHost(self::MET_NORWAY, $failure);
@@ -285,17 +285,76 @@ final class WeatherComparatorTest extends KernelTestCase
 
         $this->comparator(httpCache: $tags)->compare($this->paris());
 
-        self::assertSame($answered ? ['weather-met-norway-2988507'] : [], $tags->invalidated);
+        self::assertSame(array_fill(0, $invalidations, 'weather-met-norway-2988507'), $tags->invalidated);
     }
 
     /**
-     * @return iterable<string, array{callable(): MockResponse, bool}> la panne, et si la source a répondu (donc si le cache HTTP a pu la garder)
+     * @return iterable<string, array{callable(): MockResponse, int}> la panne, et combien de fois l'étiquette doit sauter
      */
     public static function answeredFailures(): iterable
     {
+        // La 500 est relancée une fois : son étiquette saute avant chaque tentative, soit deux fois.
+        $invalidations = ['connexion refusée' => 0, 'délai dépassé' => 0, '429' => 1, '500' => 2, '404' => 1, '200 illisible' => 1];
         foreach (self::failures() as $name => [$failure]) {
-            yield $name => [$failure, !in_array($name, ['connexion refusée', 'délai dépassé'], true)];
+            yield $name => [$failure, $invalidations[$name]];
         }
+    }
+
+    /**
+     * @param callable(): MockResponse $failure
+     */
+    #[DataProvider('retriedFailures')]
+    public function testOnlyServerAndTransportFailuresAreRetriedOnce(callable $failure, int $calls): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $this->cutHost(self::MET_NORWAY, $failure);
+
+        $this->comparator()->compare($this->paris());
+
+        $metCalls = array_filter(OutageHttpClient::requests(), static fn (string $r) => str_starts_with($r, 'GET https://'.self::MET_NORWAY.'/'));
+        self::assertCount($calls, $metCalls);
+    }
+
+    /**
+     * @return iterable<string, array{callable(): MockResponse, int}>
+     */
+    public static function retriedFailures(): iterable
+    {
+        $expected = ['connexion refusée' => 2, 'délai dépassé' => 2, '429' => 1, '500' => 2, '404' => 1, '200 illisible' => 1];
+        foreach (self::failures() as $name => [$failure]) {
+            yield $name => [$failure, $expected[$name]];
+        }
+    }
+
+    public function testAFastServerErrorFollowedByASuccessIsFresh(): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $calls = 0;
+        $this->cutHost(self::WTTR, function () use (&$calls): MockResponse {
+            return 1 === ++$calls ? new MockResponse('Oups', ['http_code' => 500]) : new MockResponse($this->wttrBody(8.0));
+        });
+
+        $result = $this->comparator()->compare($this->paris())->results[2];
+
+        self::assertSame(SourceStatus::Fresh, $result->status);
+        self::assertSame(2, $calls);
+    }
+
+    public function testTheSecondWaveHasTheRemainingTimeAndStartsOnlyTheFailedSources(): void
+    {
+        $maxDurations = [];
+        $sources = [];
+        foreach (['a', 'b', 'c'] as $key) {
+            $sources[] = $this->durationSpy($key, 'b' === $key, $maxDurations);
+        }
+        $comparator = new WeatherComparator($sources, $this->store(), new TagAwareAdapter(new ArrayAdapter()), $this->recordingLogger());
+
+        $comparator->compare($this->paris());
+
+        self::assertSame(['a' => [null], 'b' => [null, $maxDurations['b'][1] ?? null], 'c' => [null]], $maxDurations);
+        self::assertIsFloat($maxDurations['b'][1]);
+        self::assertGreaterThan(3.0, $maxDurations['b'][1], 'Le temps restant : 3,5 s moins le temps écoulé.');
+        self::assertLessThanOrEqual(3.3, $maxDurations['b'][1], 'La pause de 200 ms est déduite.');
     }
 
     public function testALogicExceptionIsNeverSwallowed(): void
@@ -615,7 +674,7 @@ final class WeatherComparatorTest extends KernelTestCase
                 return strtoupper($this->key);
             }
 
-            public function request(City $city): ResponseInterface
+            public function request(City $city, ?float $maxDuration = null): ResponseInterface
             {
                 $this->log[] = 'request:'.$this->key;
 
@@ -648,7 +707,7 @@ final class WeatherComparatorTest extends KernelTestCase
                 return strtoupper($this->key);
             }
 
-            public function request(City $city): ResponseInterface
+            public function request(City $city, ?float $maxDuration = null): ResponseInterface
             {
                 return $this->failure ? throw $this->failure : ($this->response ?? throw new \LogicException('Pas de réponse.'));
             }
@@ -656,6 +715,48 @@ final class WeatherComparatorTest extends KernelTestCase
             public function parse(string $body): Reading
             {
                 throw new \LogicException('Jamais atteint.');
+            }
+        };
+    }
+
+    /**
+     * Une source dont la première réponse est une 500 (si $failsOnce), puis un relevé ; garde les « max_duration » reçus.
+     *
+     * @param array<string, list<float|null>> $maxDurations
+     */
+    private function durationSpy(string $key, bool $failsOnce, array &$maxDurations): WeatherSource
+    {
+        return new class($key, $failsOnce, $maxDurations) implements WeatherSource {
+            private int $calls = 0;
+
+            /**
+             * @param array<string, list<float|null>> $maxDurations
+             */
+            public function __construct(private string $key, private bool $failsOnce, private array &$maxDurations)
+            {
+            }
+
+            public function getKey(): string
+            {
+                return $this->key;
+            }
+
+            public function getLabel(): string
+            {
+                return strtoupper($this->key);
+            }
+
+            public function request(City $city, ?float $maxDuration = null): ResponseInterface
+            {
+                $this->maxDurations[$this->key][] = $maxDuration;
+                $response = $this->failsOnce && 0 === $this->calls++ ? new MockResponse('Oups', ['http_code' => 500]) : new MockResponse('{}');
+
+                return (new MockHttpClient($response))->request('GET', 'https://spy.test/');
+            }
+
+            public function parse(string $body): Reading
+            {
+                return new Reading(5.0, null, null, new \DateTimeImmutable());
             }
         };
     }
