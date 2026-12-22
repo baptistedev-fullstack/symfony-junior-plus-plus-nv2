@@ -41,7 +41,7 @@ final class FakeSourceServers
             $counter = tempnam(sys_get_temp_dir(), 'fake-source-');
             $this->counters[$source] = $counter;
             $process = proc_open(
-                [PHP_BINARY, '-S', '127.0.0.1:'.$port, __DIR__.'/fake-source-router.php'],
+                [PHP_BINARY, '-d', 'output_buffering=0', '-S', '127.0.0.1:'.$port, __DIR__.'/fake-source-router.php'],
                 [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
                 $pipes,
                 null,
@@ -64,7 +64,7 @@ final class FakeSourceServers
         foreach ($this->processes as $process) {
             // Un seul processus par serveur (pas de workers) : l'arrêt est sûr sans outil externe.
             if (proc_get_status($process)['running']) {
-                proc_terminate($process, SIGKILL);
+                proc_terminate($process, 9); // SIGKILL : la constante vient de pcntl, absente de l'image Docker
             }
             proc_close($process);
         }

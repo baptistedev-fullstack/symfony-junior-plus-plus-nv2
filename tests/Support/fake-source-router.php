@@ -5,7 +5,7 @@
  *
  * FAKE_SOURCE   open-meteo | met-norway | wttr : le format du corps de la réponse 200
  * FAKE_MODE     ok | silent | drip | slow500 | fast500-then-silent | fast500-then-ok | retry-after | big-chunks
- * FAKE_COUNTER  fichier qui compte les requêtes (pour slow500-then-silent)
+ * FAKE_COUNTER  fichier qui compte les requêtes (pour fast500-then-silent et fast500-then-ok)
  */
 $source = getenv('FAKE_SOURCE') ?: 'open-meteo';
 $mode = getenv('FAKE_MODE') ?: 'ok';

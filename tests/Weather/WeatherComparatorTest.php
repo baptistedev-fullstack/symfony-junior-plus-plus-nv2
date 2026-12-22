@@ -349,11 +349,16 @@ final class WeatherComparatorTest extends KernelTestCase
         }
         $comparator = new WeatherComparator($sources, $this->store(), new TagAwareAdapter(new ArrayAdapter()), $this->recordingLogger());
 
+        $startedAt = hrtime(true);
         $comparator->compare($this->paris());
+        $elapsed = (hrtime(true) - $startedAt) / 1e9;
 
         self::assertSame(['a' => [null], 'b' => [null, $maxDurations['b'][1] ?? null], 'c' => [null]], $maxDurations);
         self::assertIsFloat($maxDurations['b'][1]);
-        self::assertGreaterThan(3.0, $maxDurations['b'][1], 'Le temps restant : 3,5 s moins le temps écoulé.');
+        // Le temps restant est 3,5 s moins le temps écoulé avant la seconde vague, au plus le temps total mesuré :
+        // la borne suit la lenteur du runner au lieu de supposer une machine rapide.
+        self::assertGreaterThanOrEqual(3.5 - $elapsed, $maxDurations['b'][1]);
+        self::assertGreaterThan(2.0, $maxDurations['b'][1], 'Un temps restant, pas une durée nulle ou fixe de 1 s.');
         self::assertLessThanOrEqual(3.3, $maxDurations['b'][1], 'La pause de 200 ms est déduite.');
     }
 
