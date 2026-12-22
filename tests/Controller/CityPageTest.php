@@ -8,6 +8,7 @@ use App\Tests\Support\OutageHttpClient;
 use App\Tests\Support\WeatherWebTestCase;
 use App\Weather\LastReadingStore;
 use App\Weather\Reading;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class CityPageTest extends WeatherWebTestCase
 {
@@ -133,6 +134,18 @@ final class CityPageTest extends WeatherWebTestCase
 
         $this->assertResponseStatusCodeSame(404);
         $this->assertSelectorTextSame('h1', 'Cette page n\'existe pas.');
+    }
+
+    public function testAPlaceWithoutTimezoneIs404NotA503(): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(
+            '{"id":6255148,"name":"Europe","latitude":48.69,"longitude":9.14}',
+        ));
+        $client = static::createClient();
+
+        $client->request('GET', '/ville/6255148');
+
+        $this->assertResponseStatusCodeSame(404);
     }
 
     public function testImpossibleIdentifiersAre404WithoutAnyRequest(): void

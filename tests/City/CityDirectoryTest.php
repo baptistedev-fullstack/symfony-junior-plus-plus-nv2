@@ -104,7 +104,43 @@ final class CityDirectoryTest extends KernelTestCase
         yield 'erreur 500' => [['{"error":true}', ['http_code' => 500]]];
         yield '200 illisible (page HTML)' => [['<html>Bad gateway</html>']];
         yield 'results n\'est pas une liste' => [['{"results":"oups"}']];
-        yield 'ville sans fuseau horaire' => [['{"results":[{"id":1,"name":"Lyon","latitude":45.7,"longitude":4.8}]}']];
+        yield 'ligne sans identifiant' => [['{"results":[{"name":"Lyon","latitude":45.7,"longitude":4.8,"timezone":"Europe/Paris"}]}']];
+    }
+
+    /**
+     * La vraie API n'envoie pas de fuseau pour certains pays et continents (« Europe », « Canada »).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function placesWithoutUsableTimezone(): iterable
+    {
+        yield 'fuseau absent' => [''];
+        yield 'fuseau vide' => [',"timezone":""'];
+        yield 'fuseau inconnu de PHP' => [',"timezone":"Mars/Phobos"'];
+        yield 'fuseau qui n\'est pas du texte' => [',"timezone":42'];
+    }
+
+    #[DataProvider('placesWithoutUsableTimezone')]
+    public function testSearchIgnoresAPlaceWithoutUsableTimezoneAndKeepsTheOthers(string $timezone): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(
+            '{"results":[{"id":6255148,"name":"Europe","latitude":48.69,"longitude":9.14'.$timezone.'},'
+            .'{"id":2996944,"name":"Lyon","latitude":45.75,"longitude":4.85,"timezone":"Europe/Paris"}]}',
+        ));
+
+        $cities = $this->directory()->search('Europe');
+
+        self::assertSame([2996944], array_map(static fn (City $c): int => $c->id, $cities));
+    }
+
+    #[DataProvider('placesWithoutUsableTimezone')]
+    public function testGetGivesNullForAPlaceWithoutUsableTimezone(string $timezone): void
+    {
+        OutageHttpClient::cut('geocoding-api.open-meteo.com', static fn (): MockResponse => new MockResponse(
+            '{"id":6255148,"name":"Europe","latitude":48.69,"longitude":9.14'.$timezone.'}',
+        ));
+
+        self::assertNull($this->directory()->get(6255148));
     }
 
     public function testAnotherBadRequestIsAnOutageNotAnUnknownId(): void

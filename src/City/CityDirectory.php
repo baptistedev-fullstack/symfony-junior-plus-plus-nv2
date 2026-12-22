@@ -47,7 +47,8 @@ final readonly class CityDirectory
             if (!is_array($rows)) {
                 throw new CityDirectoryUnavailable('Le géocodage a renvoyé une liste illisible.');
             }
-            $cities = array_values(array_map($this->toCity(...), $rows));
+            // Un lieu sans fuseau utilisable (un continent, un pays) n'est pas une ville : il est ignoré, les autres restent.
+            $cities = array_values(array_filter(array_map($this->toCity(...), $rows)));
 
             $item->tag('city')->expiresAfter([] === $cities ? self::NOT_FOUND_TTL : self::FOUND_TTL);
 
@@ -63,6 +64,7 @@ final readonly class CityDirectory
         return $this->cache->get('city.'.$id, function (ItemInterface $item) use ($id): ?City {
             $data = $this->fetch('/v1/get', ['id' => $id, 'language' => 'fr'], notFoundStatus: 400);
             $city = null === $data ? null : $this->toCity($data);
+            // Sans fuseau utilisable, le lieu n'est pas une ville : comme un identifiant inconnu (404).
 
             $item->tag('city')->expiresAfter(null === $city ? self::NOT_FOUND_TTL : self::FOUND_TTL);
 
@@ -105,16 +107,24 @@ final readonly class CityDirectory
         return is_array($data) && is_string($data['reason'] ?? null) ? $data['reason'] : null;
     }
 
-    private function toCity(mixed $row): City
+    /**
+     * Null pour un lieu sans fuseau horaire utilisable (absent, vide, inconnu de PHP) : la vraie API n'en donne pas aux
+     * continents ni à certains pays. Une ligne autrement illisible reste une panne.
+     */
+    private function toCity(mixed $row): ?City
     {
         if (!is_array($row)
             || !is_int($row['id'] ?? null)
             || !is_string($row['name'] ?? null)
             || !is_numeric($row['latitude'] ?? null)
             || !is_numeric($row['longitude'] ?? null)
-            || !is_string($row['timezone'] ?? null)
         ) {
             throw new CityDirectoryUnavailable('Le géocodage a renvoyé une ville illisible.');
+        }
+
+        $timezone = $row['timezone'] ?? null;
+        if (!is_string($timezone) || !self::isKnownTimezone($timezone)) {
+            return null;
         }
 
         return new City(
@@ -124,7 +134,21 @@ final readonly class CityDirectory
             is_string($row['country'] ?? null) ? $row['country'] : null,
             (float) $row['latitude'],
             (float) $row['longitude'],
-            $row['timezone'],
+            $timezone,
         );
+    }
+
+    private static function isKnownTimezone(string $timezone): bool
+    {
+        if ('' === $timezone) {
+            return false;
+        }
+        try {
+            new \DateTimeZone($timezone);
+        } catch (\Exception) {
+            return false;
+        }
+
+        return true;
     }
 }
