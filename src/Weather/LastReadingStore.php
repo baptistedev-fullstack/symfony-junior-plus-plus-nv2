@@ -15,7 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final readonly class LastReadingStore
 {
-    private const int MAX_AGE_SECONDS = 21600; // 6 h, comptées depuis l'heure du relevé
+    /** 6 h, comptées depuis l'heure du relevé. */
+    public const int MAX_AGE_SECONDS = 21600;
 
     public function __construct(
         #[Autowire(service: 'weather.last')]
@@ -37,6 +38,8 @@ final readonly class LastReadingStore
             ]);
             $item->expiresAfter(self::MAX_AGE_SECONDS);
             $this->cache->save($item);
+        } catch (\LogicException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->warning('Dernier relevé non enregistré : {source}', ['source' => $sourceKey, 'exception' => $e::class]);
         }
@@ -51,6 +54,8 @@ final readonly class LastReadingStore
         try {
             $item = $this->cache->getItem(self::key($sourceKey, $city));
             $data = $item->isHit() ? $item->get() : null;
+        } catch (\LogicException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->warning('Dernier relevé non lu : {source}', ['source' => $sourceKey, 'exception' => $e::class]);
 
@@ -80,6 +85,14 @@ final readonly class LastReadingStore
             null === $wind ? null : (float) $wind,
             new \DateTimeImmutable('@'.$observedAt),
         );
+    }
+
+    /**
+     * Un relevé de plus de 6 h n'est ni affiché ni gardé : même limite que pour le dernier relevé.
+     */
+    public function isTooOld(Reading $reading): bool
+    {
+        return $this->clock->now()->getTimestamp() - $reading->observedAt->getTimestamp() > self::MAX_AGE_SECONDS;
     }
 
     private static function key(string $sourceKey, City $city): string

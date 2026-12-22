@@ -15,6 +15,7 @@ use App\Weather\Source\WttrSource;
 use App\Weather\SourceStatus;
 use App\Weather\WeatherComparator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
@@ -25,6 +26,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\RetryableHttpClient;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -45,7 +47,7 @@ final class WeatherComparatorTest extends KernelTestCase
     {
         parent::setUp();
 
-        $this->clock = new MockClock('2026-12-22 12:00:00 UTC');
+        $this->clock = new MockClock();
     }
 
     protected function tearDown(): void
@@ -226,7 +228,8 @@ final class WeatherComparatorTest extends KernelTestCase
         $down = $comparator->compare($this->paris());
         self::assertSame(SourceStatus::Unavailable, $down->results[$index]->status);
 
-        // La source est rétablie : sa 500, gardée par le cache HTTP à cause de ses en-têtes, ne doit pas être resservie.
+        // La source est rétablie : sa 500 (avec « Expires » ou « max-age ») ne doit pas être resservie. Le comparateur lit avec getContent(),
+        // qui lève avant d'avoir lu le corps : le cache HTTP n'a rien gardé. Ce test garde la propriété ; l'invalidation est prouvée à part.
         OutageHttpClient::reset();
         $this->answerAll(5.0, 6.0, 8.0);
         $up = $comparator->compare($this->paris());
@@ -309,7 +312,7 @@ final class WeatherComparatorTest extends KernelTestCase
 
     public function testUnreadResponsesAreCancelledWhenAnotherOneRaises(): void
     {
-        $unread = (new MockHttpClient(new MockResponse('Oups', ['http_code' => 500])))->request('GET', 'https://a.test/');
+        $unread = (new RetryableHttpClient(new MockHttpClient(new MockResponse('Oups', ['http_code' => 500]))))->request('GET', 'https://a.test/');
         $sources = [
             $this->clientSource('a', $unread),
             $this->clientSource('b', null, new \LogicException('programmation')),
@@ -359,6 +362,111 @@ final class WeatherComparatorTest extends KernelTestCase
         foreach ($comparison->results as $result) {
             self::assertSame(SourceStatus::Unavailable, $result->status);
         }
+    }
+
+    public function testAFreshReadingJustUnderSixHoursOldIsKept(): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $this->cutHost(self::OPEN_METEO, fn (): MockResponse => new MockResponse($this->openMeteoBody(5.0, $this->clock->now()->modify('-5 hours -59 minutes'))));
+
+        $result = $this->comparator()->compare($this->paris())->results[0];
+
+        self::assertSame(SourceStatus::Fresh, $result->status);
+    }
+
+    public function testAReadingOlderThanSixHoursIsRefusedAsAFailure(): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $this->cutHost(self::OPEN_METEO, fn (): MockResponse => new MockResponse($this->openMeteoBody(5.0, $this->clock->now()->modify('-6 hours -1 minute'))));
+        $logger = $this->recordingLogger();
+
+        $result = $this->comparator(logger: $logger)->compare($this->paris())->results[0];
+
+        self::assertSame(SourceStatus::Unavailable, $result->status);
+        self::assertNull($result->reading);
+        self::assertSame('warning', $logger->records[0][0]);
+    }
+
+    public function testAReadingTooOldFallsBackToTheLastValidOne(): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $comparator = $this->comparator();
+        $comparator->compare($this->paris());
+
+        $this->httpCache()->clear();
+        $this->answerAll(5.0, 6.0, 8.0);
+        $this->cutHost(self::OPEN_METEO, fn (): MockResponse => new MockResponse($this->openMeteoBody(9.0, $this->clock->now()->modify('-7 hours'))));
+        $result = $comparator->compare($this->paris())->results[0];
+
+        self::assertSame(SourceStatus::Stale, $result->status);
+        self::assertSame(5.0, $result->reading?->temperatureCelsius);
+    }
+
+    public function testTheConfiguredServiceKeepsTheFixedOrderOfTheSources(): void
+    {
+        $this->cutAll(static fn (): MockResponse => new MockResponse('', ['error' => 'Connection refused']));
+        $comparator = self::getContainer()->get('test.weather_comparator');
+        self::assertInstanceOf(WeatherComparator::class, $comparator);
+
+        $labels = array_map(static fn ($r) => $r->label, $comparator->compare($this->paris())->results);
+
+        self::assertSame(['Open-Meteo', 'MET Norway', 'wttr.in'], $labels);
+    }
+
+    public function testALogicExceptionFromACacheIsNeverSwallowed(): void
+    {
+        $this->answerAll(5.0, 6.0, 8.0);
+        $cache = new class implements CacheItemPoolInterface {
+            public function getItem(string $key): CacheItemInterface
+            {
+                throw new \LogicException('clé invalide');
+            }
+
+            /** @return iterable<string, CacheItemInterface> */
+            public function getItems(array $keys = []): iterable
+            {
+                return [];
+            }
+
+            public function hasItem(string $key): bool
+            {
+                return false;
+            }
+
+            public function clear(): bool
+            {
+                return true;
+            }
+
+            public function deleteItem(string $key): bool
+            {
+                return true;
+            }
+
+            public function deleteItems(array $keys): bool
+            {
+                return true;
+            }
+
+            public function save(CacheItemInterface $item): bool
+            {
+                return true;
+            }
+
+            public function saveDeferred(CacheItemInterface $item): bool
+            {
+                return true;
+            }
+
+            public function commit(): bool
+            {
+                return true;
+            }
+        };
+
+        $this->expectException(\LogicException::class);
+
+        $this->comparator(store: new LastReadingStore($cache, $this->clock, $this->recordingLogger()))->compare($this->paris());
     }
 
     public function testTheCacheTagHasASingleSource(): void
@@ -439,10 +547,10 @@ final class WeatherComparatorTest extends KernelTestCase
         OutageHttpClient::cut($host, static fn (): MockResponse => $response());
     }
 
-    private function openMeteoBody(float $temperature): string
+    private function openMeteoBody(float $temperature, ?\DateTimeImmutable $time = null): string
     {
         return json_encode(['current' => [
-            'time' => $this->clock->now()->format('Y-m-d\TH:i'),
+            'time' => ($time ?? $this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i'),
             'temperature_2m' => $temperature,
             'relative_humidity_2m' => 50,
             'wind_speed_10m' => 10,
@@ -511,14 +619,14 @@ final class WeatherComparatorTest extends KernelTestCase
             {
                 $this->log[] = 'request:'.$this->key;
 
-                return (new MockHttpClient(new MockResponse('{}')))->request('GET', 'https://spy.test/');
+                return (new RetryableHttpClient(new MockHttpClient(new MockResponse('{}'))))->request('GET', 'https://spy.test/');
             }
 
             public function parse(string $body): Reading
             {
                 $this->log[] = 'parse:'.$this->key;
 
-                return new Reading(5.0, null, null, new \DateTimeImmutable('2026-12-22 12:00:00 UTC'));
+                return new Reading(5.0, null, null, new \DateTimeImmutable());
             }
         };
     }
