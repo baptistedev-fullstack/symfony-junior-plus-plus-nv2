@@ -34,13 +34,13 @@ Il n'y a ni migration, ni fixtures : l'application n'a pas de base de données.
 ## L'image
 
 ```dockerfile
-# dunglas/frankenphp:1.13.5-php8.5.12-trixie
-FROM dunglas/frankenphp@sha256:7e73a27eb7712a5b4073b92f8f0dec91e9400138604b76cc791589faaa6a639c
+# dunglas/frankenphp:1.14.3-php8.5.14-trixie
+FROM dunglas/frankenphp@sha256:844173728f930a0d5ce86a2b75255b32966b57842f2a302c63fa2c13db687ffb
 RUN install-php-extensions @composer intl zip pcov
 ENV SERVER_NAME=:80
 ```
 
-- **Le digest** (`@sha256:…`) désigne une image précise, octet pour octet. Une étiquette comme `1.13.5-php8.5.12-trixie` peut être repoussée par l'éditeur : l'image publiée par la CI serait alors construite sur une autre base que celle des contrôles. Le digest est celui de l'**index multi-architecture** : Docker en tire la variante qui convient à la machine.
+- **Le digest** (`@sha256:…`) désigne une image précise, octet pour octet. Une étiquette comme `1.14.3-php8.5.14-trixie` peut être repoussée par l'éditeur : l'image publiée par la CI serait alors construite sur une autre base que celle des contrôles. Le digest est celui de l'**index multi-architecture** : Docker en tire la variante qui convient à la machine.
 - **`intl`** sert aux formats et aux dates en français, **`zip`** à Composer, **`pcov`** à la mesure de la couverture des tests. Il n'y a **pas** d'extension `redis` : Predis (en PHP pur) la remplace, voir [la fiche 5](formations/05-cache-applicatif.md).
 - **`SERVER_NAME=:80`** : FrankenPHP écoute en HTTP simple sur le port 80, pour n'importe quel nom de domaine. L'image est jointe directement, sans proxy devant (voir [`trusted_proxies`](formations/07-limiter-les-requetes.md#derrière-un-proxy-trusted_proxies) si vous en ajoutez un).
 - **Un utilisateur sans privilège, `app`**, créé avec `useradd` : le droit d'écouter sur le port 80 est donné au binaire (`setcap CAP_NET_BIND_SERVICE`), et ses dossiers de travail lui appartiennent. C'est la méthode de la documentation de FrankenPHP pour ne pas tourner en `root`.
