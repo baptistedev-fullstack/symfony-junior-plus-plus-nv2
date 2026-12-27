@@ -8,9 +8,9 @@ Pour lire une contrainte comme `8.2.*` ou `^3.8`, voir [la fiche sur Composer](h
 
 | Élément | Version | Rôle |
 |---|---|---|
-| PHP | 8.5.12 | Le langage. Version de l'image Docker, et minimum exigé par `composer.json` |
+| PHP | 8.5.14 | Le langage. Version de l'image Docker. `composer.json` exige 8.5.12 au minimum |
 | Symfony | 8.2.* | Le framework. Les composants Symfony sont limités à cette branche |
-| FrankenPHP | 1.13.5 | Le serveur web et PHP, voir [docker.md](docker.md). L'image de base est épinglée par son digest, l'étiquette est en commentaire dans le [Dockerfile](../Dockerfile) |
+| FrankenPHP | 1.14.3 | Le serveur web et PHP, voir [docker.md](docker.md). L'image de base est épinglée par son digest, l'étiquette est en commentaire dans le [Dockerfile](../Dockerfile) |
 
 La CI demande PHP `8.5` : elle reçoit la dernière version disponible de cette branche (voir [ci-cd.md](ci-cd.md)).
 
@@ -20,7 +20,7 @@ Une étiquette comme `redis:8-alpine` peut être repoussée par ses auteurs : le
 
 | Image | Début du digest | Étiquette d'origine | Où |
 |---|---|---|---|
-| FrankenPHP (base de l'application) | `7e73a27eb771` | `dunglas/frankenphp:1.13.5-php8.5.12-trixie` | [Dockerfile](../Dockerfile) |
+| FrankenPHP (base de l'application) | `844173728f93` | `dunglas/frankenphp:1.14.3-php8.5.14-trixie` | [Dockerfile](../Dockerfile) |
 | Redis | `7c001f908c1f` | `redis:8-alpine` : le serveur est en 8.12.2 (`redis-server --version`) | [compose.yaml](../compose.yaml) |
 | PHP des sources factices | `1b48ad5ea01c` | `php:8.5.14-cli-alpine` | [tests/fake-sources/compose.yaml](../tests/fake-sources/compose.yaml) |
 
