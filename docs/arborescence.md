@@ -112,6 +112,7 @@ Il n'y a ni base de données, ni dossier `migrations/`, ni JavaScript : toutes l
 | Fichier | Rôle |
 |---|---|
 | [bootstrap.php](../tests/bootstrap.php) | Le démarrage de PHPUnit (recette) |
+| [TrustedHostsTest.php](../tests/TrustedHostsTest.php) | Un hôte inconnu est refusé, les deux noms locaux sont acceptés |
 | [City/CityDirectoryTest.php](../tests/City/CityDirectoryTest.php) | Le géocodage, rejoué par des enregistrements HAR (dossier [CityDirectoryTest/](../tests/City/CityDirectoryTest/)) |
 | [Weather/Source/](../tests/Weather/Source/) | Un test par source, avec un enregistrement réel chacun |
 | [Weather/WeatherComparatorTest.php](../tests/Weather/WeatherComparatorTest.php) | Le comparateur : parallélisme, vagues, repli, cache |
