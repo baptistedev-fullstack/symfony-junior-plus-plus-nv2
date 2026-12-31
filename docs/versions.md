@@ -47,7 +47,7 @@ Chaque ligne a été contrôlée dans le CHANGELOG du composant (dans `vendor/`)
 
 | Paquet | Version | Rôle |
 |---|---|---|
-| `predis/predis` | v3.8.2 | Le client Redis en PHP pur : l'extension `redis` n'est pas nécessaire |
+| `predis/predis` | v3.9.0 | Le client Redis en PHP pur : l'extension `redis` n'est pas nécessaire |
 | `symfony/asset` | v8.2.2 | `asset()` dans Twig, pour la feuille de style |
 | `symfony/cache` | v8.2.2 | Les pools de cache et les contrats ([fiche 5](formations/05-cache-applicatif.md)) |
 | `symfony/clock` | v8.2.0 | L'heure injectée, donc simulable en test ([fiche 6](formations/06-reponse-degradee.md)) |
