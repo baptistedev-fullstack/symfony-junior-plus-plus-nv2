@@ -17,7 +17,7 @@ file_put_contents($counterFile, (string) $count, LOCK_EX);
 // Un « silence » dure plus que la durée maximale de n'importe quel client.
 $silence = static function (): never {
     sleep(30);
-    exit;
+    exit();
 };
 $serverError = static function (): bool {
     http_response_code(500);

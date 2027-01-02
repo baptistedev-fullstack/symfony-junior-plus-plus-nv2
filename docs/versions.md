@@ -16,6 +16,8 @@ La CI demande PHP `8.5` : elle reçoit la dernière version disponible de cette 
 
 **Un paquet du système n'a pas de version figée : `linux-libc-dev`.** Il vient de l'image de base et contient des fichiers du noyau Linux, utiles à la compilation. Des failles y ont été corrigées après la construction de cette image. Le `Dockerfile` installe donc la version la plus récente, celle du jour de la construction. La ligne est à retirer quand une image de base plus récente contient la correction.
 
+**Des failles connues restent dans les images de Redis et PHP (`alpine`).** Relevé du 2 janvier 2027, avec Trivy : des failles graves y sont signalées, alors que ce sont les versions les plus récentes de ces images. Il faut attendre que leurs auteurs publient une image corrigée, puis la mettre à jour ici.
+
 ## Images épinglées par digest
 
 Une étiquette comme `redis:8-alpine` peut être repoussée par ses auteurs : le même nom donnerait alors une autre image. Un **digest** (`sha256:…`) désigne une image précise, et ne bouge pas. Trois images sont épinglées ; ce tableau donne le début de chaque digest, et le fichier le reste :
@@ -48,18 +50,18 @@ Chaque ligne a été contrôlée dans le CHANGELOG du composant (dans `vendor/`)
 | Paquet | Version | Rôle |
 |---|---|---|
 | `predis/predis` | v3.9.0 | Le client Redis en PHP pur : l'extension `redis` n'est pas nécessaire |
-| `symfony/asset` | v8.2.2 | `asset()` dans Twig, pour la feuille de style |
-| `symfony/cache` | v8.2.2 | Les pools de cache et les contrats ([fiche 5](formations/05-cache-applicatif.md)) |
-| `symfony/clock` | v8.2.0 | L'heure injectée, donc simulable en test ([fiche 6](formations/06-reponse-degradee.md)) |
-| `symfony/console` | v8.2.2 | `bin/console` |
-| `symfony/dotenv` | v8.2.2 | La lecture de `.env` |
+| `symfony/asset` | v8.2.3 | `asset()` dans Twig, pour la feuille de style |
+| `symfony/cache` | v8.2.3 | Les pools de cache et les contrats ([fiche 5](formations/05-cache-applicatif.md)) |
+| `symfony/clock` | v8.2.3 | L'heure injectée, donc simulable en test ([fiche 6](formations/06-reponse-degradee.md)) |
+| `symfony/console` | v8.2.3 | `bin/console` |
+| `symfony/dotenv` | v8.2.3 | La lecture de `.env` |
 | `symfony/flex` | v2.12.0 | Les recettes à l'installation d'un paquet |
-| `symfony/framework-bundle` | v8.2.2 | Le noyau du framework |
-| `symfony/http-client` | v8.2.2 | Les appels aux API, le cache HTTP, les nouvelles tentatives ([fiches 1 à 4](formations/index.md)) |
-| `symfony/rate-limiter` | v8.2.1 | Le limiteur de débit ([fiche 7](formations/07-limiter-les-requetes.md)) |
+| `symfony/framework-bundle` | v8.2.3 | Le noyau du framework |
+| `symfony/http-client` | v8.2.3 | Les appels aux API, le cache HTTP, les nouvelles tentatives ([fiches 1 à 4](formations/index.md)) |
+| `symfony/rate-limiter` | v8.2.3 | Le limiteur de débit ([fiche 7](formations/07-limiter-les-requetes.md)) |
 | `symfony/runtime` | v8.2.1 | Le lancement de l'application, dont le mode worker de FrankenPHP |
-| `symfony/twig-bundle` | v8.2.1 | Les gabarits |
-| `symfony/yaml` | v8.2.2 | La lecture des fichiers de configuration |
+| `symfony/twig-bundle` | v8.2.3 | Les gabarits |
+| `symfony/yaml` | v8.2.3 | La lecture des fichiers de configuration |
 | `twig/extra-bundle` | v3.32.0 | Les extensions de Twig regroupées |
 | `twig/intl-extra` | v3.32.0 | Les filtres de format des nombres et des dates, en français |
 
@@ -69,13 +71,13 @@ Chaque ligne a été contrôlée dans le CHANGELOG du composant (dans `vendor/`)
 
 | Paquet | Version | Rôle |
 |---|---|---|
-| `friendsofphp/php-cs-fixer` | v3.95.33 | Le style du code |
+| `friendsofphp/php-cs-fixer` | v3.96.2 | Le style du code |
 | `phpstan/extension-installer` | 1.4.4 | Branche les extensions de PHPStan toutes seules |
 | `phpstan/phpstan` | 2.4.1 | L'analyse statique |
 | `phpstan/phpstan-symfony` | 2.1.3 | PHPStan qui comprend le conteneur de Symfony |
-| `phpunit/phpunit` | 13.5.4 | Les tests |
-| `symfony/browser-kit` | v8.2.2 | Le client de test (`createClient()`) |
-| `symfony/css-selector` | v8.2.1 | Les sélecteurs CSS du crawler dans les tests de pages |
+| `phpunit/phpunit` | 13.5.7 | Les tests |
+| `symfony/browser-kit` | v8.2.3 | Le client de test (`createClient()`) |
+| `symfony/css-selector` | v8.2.3 | Les sélecteurs CSS du crawler dans les tests de pages |
 | `symfony/maker-bundle` | 1.68.0 | `make:controller` |
 | `symfony/phpunit-bridge` | v8.2.1 | `#[UseRecord]` et l'extension PHPUnit de Symfony |
 
