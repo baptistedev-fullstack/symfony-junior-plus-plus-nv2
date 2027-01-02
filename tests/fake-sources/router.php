@@ -20,7 +20,7 @@
 const SOURCES = ['geocoding', 'open-meteo', 'met-norway', 'wttr'];
 const MODES = ['ok', 'slow', '500', 'slow500', 'garbage'];
 
-$state = (getenv('FAKE_STATE_DIR') ?: sys_get_temp_dir().'/fake-sources');
+$state = getenv('FAKE_STATE_DIR') ?: sys_get_temp_dir().'/fake-sources';
 if (!is_dir($state)) {
     @mkdir($state, 0o777, true);
 }
